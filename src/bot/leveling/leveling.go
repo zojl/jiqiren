@@ -3,9 +3,9 @@ package leveling
 import "math/big"
 
 // LevelMax is the game's level cap — there is no transition from 40 to a
-// level "41". Instead, additional progress at 40 earns +1 prestige by
-// re-accumulating CumulativeExperience(LevelMax) again starting from
-// zero. See ProgressFor.
+// level "41". Reaching 40 itself grants the first prestige; after that,
+// each further +1 prestige is earned by re-accumulating
+// CumulativeExperience(LevelMax) again starting from zero. See ProgressFor.
 const LevelMax = 40
 
 // CumulativeExperience returns the total experience needed, accumulated
@@ -29,14 +29,17 @@ func CumulativeExperience(level uint) uint64 {
 // ever-growing number, for charting growth across prestiges. Below
 // LevelMax a profile's experience is already cumulative since zero; at
 // LevelMax it restarts from zero toward each next prestige (see
-// ProgressFor), so every prestige earned — plus reaching LevelMax itself —
-// banks another full CumulativeExperience(LevelMax).
+// ProgressFor), and every prestige banks one full CumulativeExperience(LevelMax).
+// Reaching LevelMax is itself the first prestige, so prestige N means the
+// curve was accumulated N times, not N+1. A level-40 profile reporting
+// prestige 0 shouldn't happen, but is counted as the one curve it must
+// have accumulated to get there.
 func TotalExperience(level uint, prestige uint, experience uint64) uint64 {
 	if (level < LevelMax) {
 		return experience
 	}
 
-	return CumulativeExperience(LevelMax)*uint64(prestige+1) + experience
+	return CumulativeExperience(LevelMax)*uint64(max(prestige, 1)) + experience
 }
 
 // Progress is the experience step a player is currently working through

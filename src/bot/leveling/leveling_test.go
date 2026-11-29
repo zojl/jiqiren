@@ -55,12 +55,23 @@ func TestTotalExperience(t *testing.T) {
 	}
 
 	full := CumulativeExperience(LevelMax)
-	if got := TotalExperience(LevelMax, 0, 10); (got != full+10) {
+	// Reaching 40 is itself the first prestige: one full curve banked.
+	if got := TotalExperience(LevelMax, 1, 10); (got != full+10) {
 		t.Fatalf("reaching 40 banks one full curve: %d", got)
 	}
 
-	if got := TotalExperience(LevelMax, 2, 10); (got != full*3+10) {
+	if got := TotalExperience(LevelMax, 2, 10); (got != full*2+10) {
 		t.Fatalf("each prestige banks another: %d", got)
+	}
+
+	// Prestige 0 at the cap shouldn't happen, but still counts the one curve.
+	if got := TotalExperience(LevelMax, 0, 10); (got != full+10) {
+		t.Fatalf("level 40 without prestige: %d", got)
+	}
+
+	// Never drops on reaching the cap.
+	if before, after := TotalExperience(LevelMax-1, 0, full), TotalExperience(LevelMax, 1, 0); (after < before) {
+		t.Fatalf("total dropped on reaching 40: %d → %d", before, after)
 	}
 
 	// Never drops across a prestige.
