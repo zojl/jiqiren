@@ -91,3 +91,63 @@ func TestBuildUpcoming(t *testing.T) {
 		t.Fatalf("limit: %+v", limited)
 	}
 }
+
+func TestLastMoment(t *testing.T) {
+	once := model.PlannedTarget{Type: model.PlannedTargetTypeOnce, StartDate: day(2026, 11, 1), Hour: 17, Minute: 30, LastAppliedDate: ptr(day(2026, 11, 1))}
+	if got := LastMoment(once); (!got.Equal(at(2026, 11, 1, 17, 30))) {
+		t.Fatalf("once: %v", got)
+	}
+
+	// A reserve "once" entry that only got through days later counts from
+	// when it actually fired.
+	once.LastAppliedDate = ptr(day(2026, 11, 4))
+	if got := LastMoment(once); (!got.Equal(at(2026, 11, 4, 17, 30))) {
+		t.Fatalf("once, applied late: %v", got)
+	}
+
+	recurring := model.PlannedTarget{Type: model.PlannedTargetTypeRecurring, StartDate: day(2026, 11, 1), EndDate: ptr(day(2026, 11, 10)), Hour: 9, LastAppliedDate: ptr(day(2026, 11, 8))}
+	if got := LastMoment(recurring); (!got.Equal(at(2026, 11, 10, 9, 0))) {
+		t.Fatalf("recurring: %v", got)
+	}
+}
+
+func TestIsStale(t *testing.T) {
+	once := model.PlannedTarget{Type: model.PlannedTargetTypeOnce, StartDate: day(2026, 11, 1), Hour: 17, Minute: 30, LastAppliedDate: ptr(day(2026, 11, 1))}
+
+	if (IsStale(once, at(2026, 11, 8, 17, 29))) {
+		t.Fatal("still within 7 days of firing")
+	}
+	if (!IsStale(once, at(2026, 11, 8, 17, 30))) {
+		t.Fatal("exactly 7 days after firing is stale")
+	}
+
+	// Never applied → still pending, never stale no matter how old.
+	pending := model.PlannedTarget{Type: model.PlannedTargetTypeOnce, StartDate: day(2026, 10, 1), Hour: 17}
+	if (IsStale(pending, at(2026, 11, 13, 12, 0))) {
+		t.Fatal("a pending entry is never stale")
+	}
+
+	endless := model.PlannedTarget{Type: model.PlannedTargetTypeRecurring, StartDate: day(2026, 1, 1), Hour: 17, LastAppliedDate: ptr(day(2026, 1, 1))}
+	if (IsStale(endless, at(2026, 11, 13, 12, 0))) {
+		t.Fatal("a recurring entry without an end date is never stale")
+	}
+
+	expired := model.PlannedTarget{Type: model.PlannedTargetTypeRecurring, StartDate: day(2026, 11, 1), EndDate: ptr(day(2026, 11, 5)), Hour: 9}
+	if (IsStale(expired, at(2026, 11, 12, 8, 59)) || !IsStale(expired, at(2026, 11, 12, 9, 0))) {
+		t.Fatal("expired recurring goes stale 7 days after its end date")
+	}
+}
+
+func TestCountActive(t *testing.T) {
+	now := at(2026, 11, 13, 12, 0)
+	targets := []model.PlannedTarget{
+		{Type: model.PlannedTargetTypeOnce, StartDate: day(2026, 11, 20)},
+		{Type: model.PlannedTargetTypeOnce, StartDate: day(2026, 11, 1), LastAppliedDate: ptr(day(2026, 11, 1))},
+		{Type: model.PlannedTargetTypeRecurring, StartDate: day(2026, 11, 1), EndDate: ptr(day(2026, 11, 5))},
+		{Type: model.PlannedTargetTypeRecurring, StartDate: day(2026, 11, 1)},
+	}
+
+	if got := CountActive(targets, now); (got != 2) {
+		t.Fatalf("CountActive = %d, want 2", got)
+	}
+}

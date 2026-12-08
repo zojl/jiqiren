@@ -326,6 +326,10 @@ func renderPlannedTargetList(w http.ResponseWriter, r *http.Request, fractionId 
 	rows := make([]plannedTargetRowView, 0, len(targets))
 	completedRows := make([]plannedTargetRowView, 0, len(targets))
 	for _, target := range targets {
+		if (targetplan.IsStale(target, now)) {
+			continue // completed more than CompletedRetention ago — hidden for good
+		}
+
 		row := buildPlannedTargetRowView(target, allFractions, basePath, canManage, now)
 		if (row.Completed) {
 			completedRows = append(completedRows, row)
@@ -354,9 +358,7 @@ func renderPlannedTargetList(w http.ResponseWriter, r *http.Request, fractionId 
 // no next occurrence left (targetplan.NextOccurrence) — covers both a
 // one-time target that already fired and a recurring target past its end
 // date. Its sortMoment is the next due moment for an active entry, or
-// (for a completed one) the configured end date — the plan's own
-// StartDate for "once", EndDate for an expired "recurring" — paired with
-// the plan's time of day, since that's the moment it last actually fired.
+// (for a completed one) targetplan.LastMoment — when it last fired.
 func buildPlannedTargetRowView(target model.PlannedTarget, allFractions []model.Fraction, basePath string, canManage bool, now time.Time) plannedTargetRowView {
 	targetValue := target.Target
 	moscow := battletime.Moscow
@@ -376,7 +378,7 @@ func buildPlannedTargetRowView(target model.PlannedTarget, allFractions []model.
 	moment, hasNext := targetplan.NextOccurrence(target, now)
 	completed := !hasNext
 	if (!hasNext) {
-		moment = plannedTargetLastMoment(target)
+		moment = targetplan.LastMoment(target)
 	}
 
 	return plannedTargetRowView{
@@ -393,22 +395,6 @@ func buildPlannedTargetRowView(target model.PlannedTarget, allFractions []model.
 		CanManage:   canManage,
 		sortMoment:  moment,
 	}
-}
-
-// plannedTargetLastMoment is the moment a completed entry last fired,
-// going purely off its own configured fields rather than runtime
-// bookkeeping: for "once" that's its only StartDate, for an expired
-// "recurring" it's the EndDate — both paired with the plan's Hour:Minute.
-func plannedTargetLastMoment(target model.PlannedTarget) time.Time {
-	moscow := battletime.Moscow
-
-	dateComponent := target.StartDate
-	if (target.Type == model.PlannedTargetTypeRecurring && target.EndDate != nil) {
-		dateComponent = *target.EndDate
-	}
-
-	dateMsk := dateComponent.In(moscow)
-	return time.Date(dateMsk.Year(), dateMsk.Month(), dateMsk.Day(), int(target.Hour), int(target.Minute), 0, 0, moscow)
 }
 
 // targetPlanPropertyView.Kind names which inline SVG the "target_plan_icon" template
@@ -486,6 +472,10 @@ func buildTargetPlanSection(targets []model.PlannedTarget, now time.Time, allFra
 		})
 	}
 
+	// Completed entries still sit in the full list for a while, but they
+	// aren't "more targets" — only active ones count toward the remainder.
+	activeCount := targetplan.CountActive(targets, now)
+
 	section := targetPlanSectionData{
 		Cards:  cards,
 		HasAny: len(targets) > 0,
@@ -497,7 +487,7 @@ func buildTargetPlanSection(targets []model.PlannedTarget, now time.Time, allFra
 
 	if (len(targets) > 0) {
 		section.MoreHref = basePath
-		remainder := len(targets) - len(cards)
+		remainder := activeCount - len(cards)
 		if (remainder > 0) {
 			section.MoreLabel = fmt.Sprintf("ещё %d целей", remainder)
 		} else {
