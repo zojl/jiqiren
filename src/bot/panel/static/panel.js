@@ -96,6 +96,103 @@ document.addEventListener("change", function (event) {
   }
 });
 
+// Target plan "+" buttons open the new-target form in a modal instead of
+// navigating away. The link keeps its href as a no-JS fallback; with JS the
+// form fragment (?popup=1) is fetched into #target-plan-popup, submitted via
+// fetch so a validation error shows inside the dialog without losing what
+// was typed, and on success the current page reloads to show the new card.
+(function () {
+  var dialog = document.getElementById("target-plan-popup");
+  if (!dialog) {
+    return;
+  }
+
+  function popupUrl(href) {
+    var url = new URL(href, window.location.href);
+    url.searchParams.set("popup", "1");
+    return url.toString();
+  }
+
+  document.addEventListener("click", function (event) {
+    var trigger = event.target.closest("[data-target-plan-popup]");
+    if (!trigger || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+
+    fetch(popupUrl(trigger.href), { credentials: "same-origin" })
+      .then(function (response) {
+        return response.text().then(function (text) {
+          if (!response.ok) {
+            throw new Error(text || "Не удалось открыть форму");
+          }
+          return text;
+        });
+      })
+      .then(function (html) {
+        dialog.innerHTML = html;
+        dialog.showModal();
+        var first = dialog.querySelector("select, input");
+        if (first) {
+          first.focus();
+        }
+      })
+      .catch(function (error) {
+        showErrorPopup(error.message === "Failed to fetch" ? "Сетевая ошибка" : error.message);
+      });
+  });
+
+  dialog.addEventListener("click", function (event) {
+    // A click landing on the <dialog> element itself (not its content) is
+    // a click on the backdrop.
+    if (event.target === dialog || event.target.closest(".popup-dismiss")) {
+      dialog.close();
+    }
+  });
+
+  dialog.addEventListener("close", function () {
+    dialog.innerHTML = "";
+  });
+
+  dialog.addEventListener("submit", function (event) {
+    var form = event.target.closest(".target-plan-form");
+    if (!form) {
+      return;
+    }
+
+    event.preventDefault();
+
+    var errorField = form.querySelector(".target-plan-form-error");
+    var submit = form.querySelector("button[type='submit']");
+    errorField.hidden = true;
+    submit.disabled = true;
+
+    fetch(form.action, {
+      method: "POST",
+      body: new URLSearchParams(new FormData(form)),
+      credentials: "same-origin",
+    })
+      .then(function (response) {
+        if (response.ok) {
+          window.location.reload();
+          return;
+        }
+
+        return response.text().then(function (text) {
+          errorField.textContent = text.trim() || "Не удалось сохранить";
+          errorField.hidden = false;
+          submit.disabled = false;
+        });
+      })
+      .catch(function () {
+        errorField.textContent = "Сетевая ошибка";
+        errorField.hidden = false;
+        submit.disabled = false;
+      });
+  });
+})();
+
 // MSK is read as a fixed UTC+3 offset straight off the epoch, matching the
 // backend's treatment of Moscow time (no DST since 2014) rather than
 // whatever timezone the browser happens to be in.

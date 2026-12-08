@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"jiqiren/bot/battletime"
 	"jiqiren/bot/database/model"
+	"jiqiren/bot/panel/templates"
 )
 
 func TestBuildTargetPlanSectionIgnoresCompletedInRemainder(t *testing.T) {
@@ -46,5 +49,39 @@ func TestPluralRu(t *testing.T) {
 		if got := pluralRu(n, "цель", "цели", "целей"); (got != want) {
 			t.Errorf("pluralRu(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+func TestPlannedTargetScopeLabel(t *testing.T) {
+	fractions := []model.Fraction{{Id: 1, Icon: "🦊", Name: "Лисы"}, {Id: 2, Icon: "🐺", Name: "Волки"}}
+
+	if got := plannedTargetScopeLabel(&model.Team{Code: "A1", Name: "Альфа"}, fractions, 2); (got != "отряд A1 Альфа") {
+		t.Fatalf("squad: %q", got)
+	}
+	if got := plannedTargetScopeLabel(nil, fractions, 2); (got != "команда 🐺 Волки") {
+		t.Fatalf("fraction: %q", got)
+	}
+	if got := plannedTargetScopeLabel(nil, fractions, 9); (got != "команда") {
+		t.Fatalf("unknown fraction: %q", got)
+	}
+}
+
+func TestPlannedTargetPopupFragment(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	templates.RenderFragment(recorder, "target_plan_form_popup", plannedTargetFormData{
+		Action:     "/panel/squads/A1/targets",
+		ScopeLabel: "отряд A1 Альфа",
+		IsSquad:    true,
+		TypeOnce:   true,
+	})
+
+	body := recorder.Body.String()
+	for _, want := range []string{"отряд A1 Альфа", `action="/panel/squads/A1/targets"`, `name="message"`, "popup-dismiss"} {
+		if (!strings.Contains(body, want)) {
+			t.Errorf("fragment lacks %q", want)
+		}
+	}
+	if (strings.Contains(body, "<html") || strings.Contains(body, "← назад")) {
+		t.Error("fragment must not carry the layout or the back link")
 	}
 }

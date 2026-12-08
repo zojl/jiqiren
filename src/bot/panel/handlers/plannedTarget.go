@@ -48,6 +48,7 @@ type plannedTargetListData struct {
 
 type plannedTargetFormData struct {
 	Action        string
+	ScopeLabel    string
 	IsEdit        bool
 	IsSquad       bool
 	TargetOptions []targetIconOption
@@ -103,7 +104,7 @@ func NewSquadPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/squads/" + squad.Code + "/targets"
-	renderNewPlannedTargetForm(w, r, squad.FractionId, basePath, true, basePath)
+	renderNewPlannedTargetForm(w, r, squad.FractionId, basePath, squad, basePath)
 }
 
 func CreateSquadPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +141,7 @@ func EditSquadPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/squads/" + squad.Code + "/targets"
-	renderEditPlannedTargetForm(w, r, target, basePath, true, basePath)
+	renderEditPlannedTargetForm(w, r, target, basePath, squad, basePath)
 }
 
 func EditSquadPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +222,7 @@ func NewFractionPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/fraction/targets"
-	renderNewPlannedTargetForm(w, r, permissions.FractionId(), basePath, false, basePath)
+	renderNewPlannedTargetForm(w, r, permissions.FractionId(), basePath, nil, basePath)
 }
 
 func CreateFractionPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +251,7 @@ func EditFractionPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/fraction/targets"
-	renderEditPlannedTargetForm(w, r, target, basePath, false, basePath)
+	renderEditPlannedTargetForm(w, r, target, basePath, nil, basePath)
 }
 
 func EditFractionPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -518,7 +519,27 @@ func pluralRu(n int, one, few, many string) string {
 	return many
 }
 
-func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fractionId uint, action string, isSquad bool, backPath string) {
+// plannedTargetScopeLabel names whose plan the form edits — the squad, or
+// the fraction itself for a fraction-scope entry — so the form always
+// says where the target is going.
+func plannedTargetScopeLabel(squad *model.Team, allFractions []model.Fraction, fractionId uint) string {
+	if (squad != nil) {
+		return "отряд " + squad.Code + " " + squad.Name
+	}
+
+	for _, fraction := range allFractions {
+		if (fraction.Id == fractionId) {
+			return "команда " + fraction.Icon + " " + fraction.Name
+		}
+	}
+
+	return "команда"
+}
+
+// renderNewPlannedTargetForm serves the full page by default (no-JS
+// fallback) and, with ?popup=1, just the form fragment that panel.js drops
+// into the shared modal.
+func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fractionId uint, action string, squad *model.Team, backPath string) {
 	allFractions, err := repository.FindAllFractions()
 	if (err != nil) {
 		http.Error(w, "Ошибка загрузки фракций", http.StatusInternalServerError)
@@ -527,19 +548,27 @@ func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fraction
 
 	today := battletime.Today(time.Now()).Format(dateOnlyFormat)
 
-	templates.Render(w, r, "target_plan_form", plannedTargetFormData{
+	data := plannedTargetFormData{
 		Action:        action,
-		IsSquad:       isSquad,
+		ScopeLabel:    plannedTargetScopeLabel(squad, allFractions, fractionId),
+		IsSquad:       squad != nil,
 		TargetOptions: buildTargetIconOptions(allFractions, fractionId, model.TargetNone),
 		TypeOnce:      true,
 		StartDate:     today,
 		MinStartDate:  today,
 		Time:          "18:00",
 		BackHref:      backPath,
-	})
+	}
+
+	if (r.URL.Query().Get("popup") == "1") {
+		templates.RenderFragment(w, "target_plan_form_popup", data)
+		return
+	}
+
+	templates.Render(w, r, "target_plan_form", data)
 }
 
-func renderEditPlannedTargetForm(w http.ResponseWriter, r *http.Request, target *model.PlannedTarget, basePath string, isSquad bool, backPath string) {
+func renderEditPlannedTargetForm(w http.ResponseWriter, r *http.Request, target *model.PlannedTarget, basePath string, squad *model.Team, backPath string) {
 	allFractions, err := repository.FindAllFractions()
 	if (err != nil) {
 		http.Error(w, "Ошибка загрузки фракций", http.StatusInternalServerError)
@@ -556,8 +585,9 @@ func renderEditPlannedTargetForm(w http.ResponseWriter, r *http.Request, target 
 
 	templates.Render(w, r, "target_plan_form", plannedTargetFormData{
 		Action:        basePath + "/" + id + "/edit",
+		ScopeLabel:    plannedTargetScopeLabel(squad, allFractions, target.FractionId),
 		IsEdit:        true,
-		IsSquad:       isSquad,
+		IsSquad:       squad != nil,
 		TargetOptions: buildTargetIconOptions(allFractions, target.FractionId, target.Target),
 		TypeOnce:      target.Type == model.PlannedTargetTypeOnce,
 		TypeRecurring: target.Type == model.PlannedTargetTypeRecurring,
