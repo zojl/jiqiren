@@ -31,7 +31,20 @@ func TestBuildTargetPlanSectionIgnoresCompletedInRemainder(t *testing.T) {
 		model.PlannedTarget{Id: 4, Type: model.PlannedTargetTypeOnce, StartDate: day(17), Target: model.TargetDefense},
 	)
 	section = buildTargetPlanSection(targets, now, nil, "/panel/fraction/targets", false)
-	if (section.MoreLabel != "ещё 1 целей") {
+	if (section.MoreLabel != "ещё 1 цель") {
 		t.Fatalf("label=%q", section.MoreLabel)
+	}
+}
+
+func TestPluralRu(t *testing.T) {
+	cases := map[int]string{
+		0: "целей", 1: "цель", 2: "цели", 4: "цели", 5: "целей",
+		11: "целей", 12: "целей", 14: "целей", 21: "цель", 22: "цели",
+		25: "целей", 101: "цель", 111: "целей", 112: "целей", 122: "цели",
+	}
+	for n, want := range cases {
+		if got := pluralRu(n, "цель", "цели", "целей"); (got != want) {
+			t.Errorf("pluralRu(%d) = %q, want %q", n, got, want)
+		}
 	}
 }

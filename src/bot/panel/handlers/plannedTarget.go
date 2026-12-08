@@ -489,13 +489,33 @@ func buildTargetPlanSection(targets []model.PlannedTarget, now time.Time, allFra
 		section.MoreHref = basePath
 		remainder := activeCount - len(cards)
 		if (remainder > 0) {
-			section.MoreLabel = fmt.Sprintf("ещё %d целей", remainder)
+			section.MoreLabel = fmt.Sprintf("ещё %d %s", remainder, pluralRu(remainder, "цель", "цели", "целей"))
 		} else {
 			section.MoreLabel = "все цели"
 		}
 	}
 
 	return section
+}
+
+// pluralRu picks the Russian noun form for n: one (1, 21, 101…),
+// few (2–4, 22–24…) or many (0, 5–20, 11–14, 25…).
+func pluralRu(n int, one, few, many string) string {
+	if (n < 0) {
+		n = -n
+	}
+
+	mod10, mod100 := n%10, n%100
+	switch {
+	case mod100 >= 11 && mod100 <= 14:
+		return many
+	case mod10 == 1:
+		return one
+	case mod10 >= 2 && mod10 <= 4:
+		return few
+	}
+
+	return many
 }
 
 func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fractionId uint, action string, isSquad bool, backPath string) {
