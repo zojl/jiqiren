@@ -46,6 +46,9 @@ func tick() {
 	nowMsk := now.In(moscow)
 
 	tickBudgetSnapshots(nowMsk)
+	// Before planned targets: the 18:00 snapshot has to see the target the
+	// battle was fought with, not one a plan entry sets right after.
+	tickBattleSnapshots(now)
 	tickPlannedTargets(now)
 
 	messages, err := repository.FindAllScheduledMessages()

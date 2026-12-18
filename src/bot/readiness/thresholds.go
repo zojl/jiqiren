@@ -4,7 +4,7 @@ import "jiqiren/bot/database/model"
 
 // StaminaIdealThreshold is fixed, not configurable — it's the game's own
 // stamina cap, so there's nothing for a fraction to meaningfully override
-// it to. It only gates the battle summary's IdealCount (isIdeallyPrepared),
+// it to. It only gates the battle summary's IdealCount (IsIdeallyPrepared),
 // never the color rating below.
 const StaminaIdealThreshold = 250
 
@@ -71,7 +71,7 @@ func uintOr(value *uint, fallback uint) uint {
 
 // StaminaRating and MoneyRating are the shared "отлично"/"хорошо"/
 // "приемлемо"/"плохо" grading used for the squad table's coloring and
-// (via isIdeallyPrepared) the battle summary's ideal-prep count.
+// (via IsIdeallyPrepared) the battle summary's ideal-prep count.
 //
 // Neither looks at VerySevere (or, for stamina, Ideal) — those only affect
 // message wording (see validateInsertedProfile/missingProfileLine), not

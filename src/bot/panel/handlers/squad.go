@@ -405,7 +405,7 @@ func buildBattleSummary(squad *model.Team, activeUserIds []uint, now time.Time, 
 
 	for _, userId := range activeUserIds {
 		battleProfile, hasProfile := battleProfileByUserId[userId]
-		if (hasProfile && isIdeallyPrepared(battleProfile, squad, thresholds)) {
+		if (hasProfile && readiness.IsIdeallyPrepared(battleProfile, squad, thresholds)) {
 			summary.IdealCount++
 		}
 
@@ -444,19 +444,6 @@ func buildBattleSummary(squad *model.Team, activeUserIds []uint, now time.Time, 
 	return summary, nil
 }
 
-// isIdeallyPrepared reuses the same "отлично" thresholds already shown
-// per-player (readiness.StaminaRating/MoneyRating), plus a matching target.
-// Stamina uses the stricter Ideal cutoff here, not the StaminaRating/
-// "отлично" color threshold — a player can read as green in the table
-// (>= StaminaRecommended) without being fully topped-up enough to count
-// toward this tile.
-func isIdeallyPrepared(profile model.Profile, squad *model.Team, thresholds readiness.Thresholds) bool {
-	return profile.TargetId != nil &&
-		readiness.TargetMatches(profile, squad, nil) &&
-		profile.Stamina >= thresholds.StaminaIdeal &&
-		readiness.MoneyRating(profile.Money, thresholds) == "отлично"
-}
-
 func overrideSquadLabel(squadId uint) string {
 	squad, err := repository.FindOneTeamById(squadId)
 	if (err != nil) {
@@ -467,28 +454,11 @@ func overrideSquadLabel(squadId uint) string {
 }
 
 // formatReportMoney renders the battle's money delta as labeled parts —
-// income, intercepted-transaction bonus, loss from a breached defense, and
-// loss from a failed attack — omitting whichever parts were zero.
+// income, intercepted-transaction bonus (or defense reward), loss from a
+// breached defense, and loss from a failed attack — omitting whichever
+// parts were zero.
 func formatReportMoney(report model.Report) string {
-	parts := make([]string, 0, 4)
-	if (report.RewardMoney > 0) {
-		parts = append(parts, fmt.Sprintf("доход +%d", report.RewardMoney))
-	}
-	if (report.TransactionMoney > 0) {
-		parts = append(parts, fmt.Sprintf("транза +%d", report.TransactionMoney))
-	}
-	if (report.LostMoney > 0) {
-		parts = append(parts, fmt.Sprintf("пробив -%d", report.LostMoney))
-	}
-	if (report.AttackLostMoney > 0) {
-		parts = append(parts, fmt.Sprintf("атака -%d", report.AttackLostMoney))
-	}
-
-	if (len(parts) == 0) {
-		return "0"
-	}
-
-	return strings.Join(parts, ", ")
+	return formatMoneyParts(report.RewardMoney, report.TransactionMoney, report.LostMoney, report.AttackLostMoney, report.IsAttack)
 }
 
 // formatMskMoment omits the date only when it's today — otherwise "15:04"
