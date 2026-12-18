@@ -71,7 +71,7 @@ func handleInventoryCommand(cmd string, message *object.MessagesMessage, vk *api
 	case cmdInventoryContinue:
 		continueInventoryAnalysis(draft, replyParams)
 	case cmdInventoryApply:
-		applyInventoryAnalysis(draft, replyParams)
+		applyInventoryAnalysis(user, draft, replyParams)
 	case cmdInventoryCancel:
 		cancelInventoryAnalysis(draft, replyParams)
 	}
@@ -163,7 +163,7 @@ func continueInventoryAnalysis(draft *model.InventoryDraft, replyParams *reply.P
 	)
 }
 
-func applyInventoryAnalysis(draft *model.InventoryDraft, replyParams *reply.Params) {
+func applyInventoryAnalysis(user *model.User, draft *model.InventoryDraft, replyParams *reply.Params) {
 	forwards, ok := loadDraftForwards(draft, replyParams)
 	if (!ok) {
 		return
@@ -186,11 +186,46 @@ func applyInventoryAnalysis(draft *model.InventoryDraft, replyParams *reply.Para
 		return
 	}
 
+	// Same wearability rules as the panel's inventory page: by the latest
+	// profile's level and way, or everything counts when there's none yet.
+	player := inventory.Player{}
+	if profile, profileErr := repository.FindLastProfileByVkId(user.VkId); (profileErr == nil) {
+		player = inventory.PlayerFrom(profile.Level, profile.Way)
+	}
+
 	replyParams.ReplyWithKeyboard(
-		"✅ Инвентарь сохранён: "+itemsCount(len(items))+".\n"+
-			"Лучшие наборы для атаки и защиты — в веб-панели: «Мой профиль» → «Инвентарь».",
+		"✅ Инвентарь сохранён: "+itemsCount(len(items))+".\n\n"+
+			buildsSummary(items, player)+"\n\n"+
+			"Подробнее — в веб-панели: «Мой профиль» → «Инвентарь».",
 		keyboardForDraft(nil),
 	)
+}
+
+// buildsSummary lists the best ⚔️ and 🛡️ builds as plain "<class
+// icon><name>" lines, one item per line, each followed by its total bonus —
+// the panel has the per-stat breakdown.
+func buildsSummary(items []inventory.Item, player inventory.Player) string {
+	attack := inventory.BestAttack(items, player)
+	defense := inventory.BestDefense(items, player)
+	return "⚔️ атака:\n" + buildLines(attack, attack.AttackScore(), "⚔️") +
+		"\n\n🛡️ защита:\n" + buildLines(defense, defense.DefenseScore(), "🛡️")
+}
+
+// buildLines ends with the build's total bonus (from the items alone) on
+// its own line, unless there's nothing to wear.
+func buildLines(build inventory.Build, score int, icon string) string {
+	lines := make([]string, 0, len(build.Slots))
+	for _, slot := range build.Slots {
+		if (slot.Item != nil) {
+			lines = append(lines, slot.Item.Class+slot.Item.Name)
+		}
+	}
+
+	if (len(lines) == 0) {
+		return "нечего надеть"
+	}
+
+	return strings.Join(lines, "\n") + "\n= +" + strconv.Itoa(score) + icon
 }
 
 func cancelInventoryAnalysis(draft *model.InventoryDraft, replyParams *reply.Params) {
