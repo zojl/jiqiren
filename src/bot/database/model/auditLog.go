@@ -35,6 +35,7 @@ const (
 	AuditActionDeletePlannedTarget AuditAction = "delete_planned_target"
 	AuditActionApplyPlannedTarget       AuditAction = "apply_planned_target"
 	AuditActionApplyPlannedTargetFailed AuditAction = "apply_planned_target_failed"
+	AuditActionSkipPlannedTarget        AuditAction = "skip_planned_target"
 )
 
 // VkId is stored directly (not joined from Manager) so it survives the

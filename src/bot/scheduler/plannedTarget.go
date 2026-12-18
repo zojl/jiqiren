@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"log"
+	"sort"
 	"strconv"
 	"time"
 
@@ -24,14 +25,7 @@ func tickPlannedTargets(now time.Time) {
 		return
 	}
 
-	for i := range targets {
-		target := targets[i]
-
-		moment, ok := targetplan.NextOccurrence(target, now)
-		if (!ok || now.Before(moment)) {
-			continue
-		}
-
+	for _, target := range duePlannedTargets(targets, now) {
 		if (target.SquadId != nil) {
 			applySquadPlannedTarget(&target, now)
 		} else {
@@ -40,14 +34,58 @@ func tickPlannedTargets(now time.Time) {
 	}
 }
 
+// duePlannedTargets picks the entries due at now, oldest moment first. At
+// the same moment a regular entry goes before a reserve one: the reserve
+// only fills a gap, so it has to see the target the regular entry has just
+// set rather than race it.
+func duePlannedTargets(targets []model.PlannedTarget, now time.Time) []model.PlannedTarget {
+	type dueEntry struct {
+		target model.PlannedTarget
+		moment time.Time
+	}
+
+	due := make([]dueEntry, 0, len(targets))
+	for _, target := range targets {
+		moment, ok := targetplan.NextOccurrence(target, now)
+		if (!ok || now.Before(moment)) {
+			continue
+		}
+		due = append(due, dueEntry{target: target, moment: moment})
+	}
+
+	sort.SliceStable(due, func(i, j int) bool {
+		if (!due[i].moment.Equal(due[j].moment)) {
+			return due[i].moment.Before(due[j].moment)
+		}
+		return !due[i].target.Reserve && due[j].target.Reserve
+	})
+
+	result := make([]model.PlannedTarget, 0, len(due))
+	for _, entry := range due {
+		result = append(result, entry.target)
+	}
+
+	return result
+}
+
+// reserveSatisfied reports whether a reserve entry has nothing to do
+// because a target is already set. Such an entry is spent for its day all
+// the same — it answers "is there a target at this moment", not "has a
+// target turned up missing at any point later today", so a reset after it
+// mustn't bring it back.
+func reserveSatisfied(target *model.PlannedTarget, current *uint) bool {
+	return target.Reserve && current != nil && *current != model.TargetNone
+}
+
 func applySquadPlannedTarget(target *model.PlannedTarget, now time.Time) {
 	squad, squadErr := repository.FindOneTeamById(*target.SquadId)
 	if (squadErr != nil) {
 		return // squad gone; nothing sensible to apply to
 	}
 
-	if (target.Reserve && squad.Target != nil && *squad.Target != model.TargetNone) {
-		return // reserve condition not met yet; retry next tick
+	if (reserveSatisfied(target, squad.Target)) {
+		markReserveSkipped(target, now, "отряд "+squad.Code+": цель уже задана, резервная не нужна")
+		return
 	}
 
 	if (squad.TargetToken == "") {
@@ -81,8 +119,9 @@ func applyFractionPlannedTarget(target *model.PlannedTarget, now time.Time) {
 		return
 	}
 
-	if (target.Reserve && fraction.Target != nil && *fraction.Target != model.TargetNone) {
-		return // reserve condition not met yet; retry next tick
+	if (reserveSatisfied(target, fraction.Target)) {
+		markReserveSkipped(target, now, "фракция: цель уже задана, резервная не нужна")
+		return
 	}
 
 	if (fraction.TargetToken == "") {
@@ -111,6 +150,13 @@ func markPlannedTargetSucceeded(target *model.PlannedTarget, now time.Time, deta
 	}
 
 	audit.Record(target.FractionId, 0, model.AuditActionApplyPlannedTarget, details)
+}
+
+func markReserveSkipped(target *model.PlannedTarget, now time.Time, details string) {
+	if markErr := repository.MarkPlannedTargetApplied(target, battletime.Today(now)); (markErr != nil) {
+		log.Println("scheduler: " + markErr.Error())
+	}
+	audit.Record(target.FractionId, 0, model.AuditActionSkipPlannedTarget, details)
 }
 
 func recordPlannedTargetFailure(target *model.PlannedTarget, errText string) {

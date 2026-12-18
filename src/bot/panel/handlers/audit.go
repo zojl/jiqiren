@@ -44,6 +44,7 @@ var auditActionLabels = map[model.AuditAction]string{
 	model.AuditActionDeletePlannedTarget: "удаление цели из плана",
 	model.AuditActionApplyPlannedTarget:       "применение запланированной цели",
 	model.AuditActionApplyPlannedTargetFailed: "ошибка применения запланированной цели",
+	model.AuditActionSkipPlannedTarget:        "пропуск резервной цели",
 }
 
 type auditLogView struct {
@@ -113,7 +114,7 @@ func AuditLog(w http.ResponseWriter, r *http.Request) {
 		}
 
 		views = append(views, auditLogView{
-			Time: entry.CreatedAt.Local().Format("02.01.2006 15:04:05"),
+			Time: entry.CreatedAt.In(moscow).Format("02.01.2006 15:04:05"),
 			Who: who,
 			Action: action,
 			Details: entry.Details,

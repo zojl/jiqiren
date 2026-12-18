@@ -18,10 +18,9 @@ import (
 // past, which just means it's due now; callers looking to schedule don't
 // need any separate catch-up logic for that.
 //
-// A reserve entry skipped because a target was already set does not
-// advance LastAppliedDate, so it keeps reporting the same due moment until
-// the condition clears (same day for recurring, indefinitely for once) —
-// that's the retry behavior the reserve flag is meant to have.
+// A reserve entry skipped because a target was already set is marked
+// applied all the same (see scheduler.reserveSatisfied), so it doesn't
+// come back later that day when the target gets cleared.
 func NextOccurrence(pt model.PlannedTarget, now time.Time) (time.Time, bool) {
 	moscow := battletime.Moscow
 
@@ -60,8 +59,8 @@ const CompletedRetention = 7 * 24 * time.Hour
 
 // LastMoment is the MSK moment a completed entry last fired: its configured
 // final day — StartDate for "once", EndDate for an expiring "recurring" —
-// or LastAppliedDate if that's later (a reserve "once" entry keeps retrying
-// past its StartDate until the condition clears), paired with the plan's
+// or LastAppliedDate if that's later (a "once" entry the scheduler only got
+// to days later, e.g. after downtime), paired with the plan's
 // time of day. Only meaningful for entries NextOccurrence reports as spent.
 func LastMoment(pt model.PlannedTarget) time.Time {
 	moscow := battletime.Moscow

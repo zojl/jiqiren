@@ -98,7 +98,7 @@ func TestLastMoment(t *testing.T) {
 		t.Fatalf("once: %v", got)
 	}
 
-	// A reserve "once" entry that only got through days later counts from
+	// A "once" entry that only got through days later (downtime) counts from
 	// when it actually fired.
 	once.LastAppliedDate = ptr(day(2026, 11, 4))
 	if got := LastMoment(once); (!got.Equal(at(2026, 11, 4, 17, 30))) {

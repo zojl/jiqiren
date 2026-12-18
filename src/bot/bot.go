@@ -6,7 +6,9 @@ import (
     "net/http"
     "os"
     "strings"
+    "time"
 
+    "jiqiren/bot/battletime"
     "jiqiren/bot/messageHandler"
     "jiqiren/bot/database"
     "jiqiren/bot/panel"
@@ -19,6 +21,11 @@ import (
 )
 
 func main() {
+    // Everything the bot does is in MSK; the runtime image has no tzdata and
+    // runs in UTC, so make MSK the process-wide local zone — log timestamps
+    // and any stray .Local() / time.Now() formatting then read in MSK too.
+    time.Local = battletime.Moscow
+
     token := os.Getenv("TOKEN")
     prefix := os.Getenv("PREFIX")
     vk := api.NewVK(token)
