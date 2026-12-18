@@ -15,6 +15,10 @@ type User struct {
 	// yet naturally stale — e.g. they announced an absence in advance.
 	// Cleared automatically the moment a fresh profile or report arrives.
 	Frozen bool
+	// ThawedAt is when a manager last took the ❄️ off by hand. It counts as
+	// a sign of life (see activity.Last), so a player who's naturally gone
+	// quiet stops being treated as silent for another week.
+	ThawedAt *time.Time `gorm:"null"`
 
 	// Panel identity — anyone with a profile (or a manager row) can log
 	// in, so these live here rather than on Manager. SessionId must match

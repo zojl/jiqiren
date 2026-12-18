@@ -30,6 +30,7 @@ const (
 	AuditActionSetSquadOverride    AuditAction = "set_squad_override"
 	AuditActionClearSquadOverride  AuditAction = "clear_squad_override"
 	AuditActionFreezePlayer        AuditAction = "freeze_player"
+	AuditActionThawPlayer          AuditAction = "thaw_player"
 	AuditActionCreatePlannedTarget AuditAction = "create_planned_target"
 	AuditActionUpdatePlannedTarget AuditAction = "update_planned_target"
 	AuditActionDeletePlannedTarget AuditAction = "delete_planned_target"

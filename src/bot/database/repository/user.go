@@ -40,6 +40,16 @@ func SetUserFrozen(user *model.User, frozen bool) error {
 	return db.Model(user).Update("Frozen", frozen).Error
 }
 
+// ThawUser takes the ❄️ off: clears a manual freeze and records the
+// moment, which counts as activity for the silence check.
+func ThawUser(user *model.User, now time.Time) error {
+	db := database.GetDb()
+	return db.Model(user).Updates(map[string]interface{}{
+		"frozen":    false,
+		"thawed_at": now,
+	}).Error
+}
+
 func FindOrCreateUserByVkId(vkId int) *model.User  {
 	user := FindOneUserByVkId(vkId)
 	if (user != nil) {
