@@ -235,5 +235,6 @@ func summaryRow(summary battlearchive.Summary, battleDate time.Time, href string
 		Transaction:        summary.TransactionAttack,
 		TransactionDefense: summary.TransactionDefense,
 		Lost:               summary.Lost(),
+		Stamina:            summary.StaminaSpent,
 	}
 }

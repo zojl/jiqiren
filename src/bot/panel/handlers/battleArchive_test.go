@@ -64,7 +64,7 @@ func TestBattleOutcome(t *testing.T) {
 func TestGroupFractionBattleDays(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 	summary := func(target uint, reported int, attack uint) string {
-		raw, _ := json.Marshal(battlearchive.Summary{Target: target, Reported: reported, Roster: 5, AttackPower: attack, IncomeAttack: 100})
+		raw, _ := json.Marshal(battlearchive.Summary{Target: target, Reported: reported, Roster: 5, AttackPower: attack, IncomeAttack: 100, StaminaSpent: 50})
 		return string(raw)
 	}
 
@@ -82,7 +82,7 @@ func TestGroupFractionBattleDays(t *testing.T) {
 	if (len(days) != 2) {
 		t.Fatalf("days: %+v", days)
 	}
-	if (days[0].Date != "17.12" || days[0].Targets != "S1:7 · S2:2" || days[0].Reported != 7 || days[0].Roster != 10 || days[0].Attack != 1500 || days[0].Income != 200) {
+	if (days[0].Date != "17.12" || days[0].Targets != "S1:7 · S2:2" || days[0].Reported != 7 || days[0].Roster != 10 || days[0].Attack != 1500 || days[0].Income != 200 || days[0].Stamina != 100) {
 		t.Fatalf("17th: %+v", days[0])
 	}
 	if (days[1].Date != "16.12" || days[1].Targets != "S1:0" || days[1].Href != "/panel/fraction/battles/2026-12-16") {

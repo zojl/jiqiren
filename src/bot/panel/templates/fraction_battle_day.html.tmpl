@@ -11,6 +11,7 @@
   <th title="успешно / всего защищались">🛡️ итог</th>
   <th title="⚔️ атакующих × их выносливость">⚔️ сила</th>
   <th title="🛡️ защищающихся × их выносливость">🛡️ сила</th>
+  <th title="потрачено выносливости теми, кто бился">🔋 потрачено</th>
   <th>💵 доход</th>
   <th title="транза атаки + награда за защиту">транза</th>
   <th>потери</th>
@@ -24,6 +25,7 @@
   <td>{{.DefenseSuccess}} / {{.DefenseCount}}</td>
   <td>{{.Summary.AttackPower}}</td>
   <td>{{.Summary.DefensePower}}</td>
+  <td>{{if .Summary.StaminaSpent}}-{{.Summary.StaminaSpent}}{{else}}0{{end}}</td>
   <td>+{{.Summary.Income}}</td>
   <td>+{{.Summary.TransactionAttack}}{{if .Summary.TransactionDefense}} + {{.Summary.TransactionDefense}}🛡️{{end}}</td>
   <td>{{if .Summary.Lost}}-{{.Summary.Lost}}{{else}}0{{end}}</td>
@@ -37,6 +39,7 @@
   <td>{{.Total.DefenseSuccess}} / {{.Total.DefenseCount}}</td>
   <td>{{.Total.Summary.AttackPower}}</td>
   <td>{{.Total.Summary.DefensePower}}</td>
+  <td>{{if .Total.Summary.StaminaSpent}}-{{.Total.Summary.StaminaSpent}}{{else}}0{{end}}</td>
   <td>+{{.Total.Summary.Income}}</td>
   <td>+{{.Total.Summary.TransactionAttack}}{{if .Total.Summary.TransactionDefense}} + {{.Total.Summary.TransactionDefense}}🛡️{{end}}</td>
   <td>{{if .Total.Summary.Lost}}-{{.Total.Summary.Lost}}{{else}}0{{end}}</td>
@@ -51,7 +54,7 @@
   <div class="budget-row"><dt>идеально подготовлены</dt><dd>{{.Total.Summary.Ready}}</dd></div>
   {{if .Total.SkippedCount}}<div class="budget-row"><dt>пропустили битву</dt><dd>{{.Total.SkippedCount}}</dd></div>{{end}}
   <div class="budget-group">🔋 выносливость</div>
-  <div class="budget-row sub"><dt>потрачено</dt><dd>-{{.Total.StaminaSpent}}</dd></div>
+  <div class="budget-row sub"><dt>потрачено</dt><dd>-{{.Total.Summary.StaminaSpent}}</dd></div>
   <div class="budget-row sub"><dt>в среднем</dt><dd>~{{printf "%.0f" .Total.StaminaSpentAvg}} на игрока</dd></div>
   <div class="budget-group">💵 деньги</div>
   <div class="budget-row sub"><dt>доход (атака)</dt><dd>+{{.Total.Summary.IncomeAttack}}</dd></div>

@@ -88,7 +88,7 @@
 </tr>
 {{if .HasReport}}
 <tr class="report-row">
-  <td colspan="9" class="hint">↳ отчёт за битву: 🔋{{.ReportStamina}} 💵{{.ReportMoney}}</td>
+  <td colspan="9" class="hint">↳ отчёт за битву: {{if .ReportSkipped}}пропустил{{else}}🔋{{.ReportStamina}}{{end}} 💵{{.ReportMoney}}</td>
 </tr>
 {{end}}
 {{end}}

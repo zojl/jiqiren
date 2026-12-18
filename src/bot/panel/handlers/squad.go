@@ -57,6 +57,7 @@ type squadMemberView struct {
 	SleepWarning bool
 
 	HasReport bool
+	ReportSkipped bool
 	ReportStamina uint
 	ReportMoney string
 
@@ -331,6 +332,7 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 
 		if report, hasReport := reportByUserId[profile.UserId]; (hasReport) {
 			member.HasReport = true
+			member.ReportSkipped = report.IsSkipped
 			member.ReportStamina = report.Stamina
 			member.ReportMoney = formatReportMoney(report)
 		}
@@ -420,7 +422,9 @@ func buildBattleSummary(squad *model.Team, activeUserIds []uint, now time.Time, 
 		summary.MoneyLostAttack += report.AttackLostMoney
 		summary.MoneyLostDefense += report.LostMoney
 
-		if (!hasProfile) {
+		// A skipped battle spent nothing and fought for no one, though its
+		// report reads 0 stamina left.
+		if (!hasProfile || report.IsSkipped) {
 			continue
 		}
 

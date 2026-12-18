@@ -51,7 +51,8 @@ func TestBuild(t *testing.T) {
 		DefensePower: (8*2 + 4*3) * 200,
 		IncomeAttack: 300, IncomeDefense: 80,
 		TransactionAttack: 120, TransactionDefense: 30,
-		LostDefense: 215,
+		LostDefense:  215,
+		StaminaSpent: 200 + 200,
 	}
 	if (summary != want) {
 		t.Fatalf("summary:\n got %+v\nwant %+v", summary, want)
@@ -63,10 +64,11 @@ func TestBuild(t *testing.T) {
 	if (details.AttackCount != 1 || details.AttackSuccess != 1 || details.DefenseCount != 1 || details.DefenseSuccess != 0 || details.SkippedCount != 1) {
 		t.Fatalf("counts: %+v", details)
 	}
-	// 250→50 and 200→0; the skipped report has 0 stamina left against 250
-	// in the profile, which also counts as spent.
-	if (details.StaminaSpent != 200+200+250 || details.Experience != 60) {
-		t.Fatalf("stamina %d, experience %d", details.StaminaSpent, details.Experience)
+	// 250→50 and 200→0. The skipped report reads 0 left against 250 in
+	// the profile, but nothing was spent — it stays out of the sum and the
+	// average.
+	if (details.StaminaSamples != 2 || details.StaminaSpentAvg != 200 || details.Experience != 60) {
+		t.Fatalf("stamina samples %d, avg %v, experience %d", details.StaminaSamples, details.StaminaSpentAvg, details.Experience)
 	}
 
 	names := []string{}
@@ -103,11 +105,11 @@ func TestBuildWithoutTarget(t *testing.T) {
 }
 
 func TestTotalDetails(t *testing.T) {
-	a := Details{Summary: Summary{Target: 7, Roster: 5, Reported: 4, AttackPower: 100, LostDefense: 10}, AttackCount: 3, AttackSuccess: 2, StaminaSpent: 600, StaminaSamples: 3}
-	b := Details{Summary: Summary{Target: 2, Roster: 3, Reported: 3, DefensePower: 50, IncomeDefense: 40}, DefenseCount: 3, DefenseSuccess: 3, StaminaSpent: 100, StaminaSamples: 1}
+	a := Details{Summary: Summary{Target: 7, Roster: 5, Reported: 4, AttackPower: 100, LostDefense: 10, StaminaSpent: 600}, AttackCount: 3, AttackSuccess: 2, StaminaSamples: 3}
+	b := Details{Summary: Summary{Target: 2, Roster: 3, Reported: 3, DefensePower: 50, IncomeDefense: 40, StaminaSpent: 100}, DefenseCount: 3, DefenseSuccess: 3, StaminaSamples: 1}
 
 	total := TotalDetails([]Details{a, b})
-	want := Summary{Roster: 8, Reported: 7, AttackPower: 100, DefensePower: 50, IncomeDefense: 40, LostDefense: 10}
+	want := Summary{Roster: 8, Reported: 7, AttackPower: 100, DefensePower: 50, IncomeDefense: 40, LostDefense: 10, StaminaSpent: 700}
 	if (total.Summary != want) {
 		t.Fatalf("summary: %+v", total.Summary)
 	}

@@ -16,6 +16,7 @@
   <th title="сдали отчёт / готовы к битве / всего не в ❄️">отчёты</th>
   <th title="⚔️ атакующих × их выносливость">⚔️ сила</th>
   <th title="🛡️ защищающихся × их выносливость">🛡️ сила</th>
+  <th title="потрачено выносливости теми, кто бился">🔋 потрачено</th>
   <th title="доход за атаку и защиту">💵 доход</th>
   <th title="транза атаки + награда за защиту">транза</th>
   <th title="пробив защиты и провал атаки">потери</th>
@@ -27,6 +28,7 @@
   <td>{{.Reported}} / {{.Ready}} / {{.Roster}}</td>
   <td>{{.Attack}}</td>
   <td>{{.Defense}}</td>
+  <td>{{if .Stamina}}-{{.Stamina}}{{else}}0{{end}}</td>
   <td>+{{.Income}}</td>
   <td>+{{.Transaction}}{{if .TransactionDefense}} + {{.TransactionDefense}}🛡️{{end}}</td>
   <td>{{if .Lost}}-{{.Lost}}{{else}}0{{end}}</td>

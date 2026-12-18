@@ -34,6 +34,7 @@ type battleArchiveRowView struct {
 	Transaction uint
 	TransactionDefense uint
 	Lost        uint
+	Stamina     uint
 }
 
 type battleArchiveData struct {
@@ -59,6 +60,7 @@ type battlePlayerView struct {
 	TargetClass string
 	Ready       bool
 	HasReport   bool
+	Skipped     bool
 	Role        string
 	Result      string
 	ResultClass string
@@ -233,6 +235,7 @@ func buildBattlePlayerView(player battlearchive.Player, squad *model.Team, allFr
 	}
 
 	if (player.HasReport) {
+		view.Skipped = player.IsSkipped
 		view.StaminaLeft = player.StaminaLeft
 		view.ReportMoney = formatMoneyParts(player.RewardMoney, player.TransactionMoney, player.LostMoney, player.AttackLostMoney, player.IsAttack)
 		view.Role, view.Result, view.ResultClass = battleOutcome(player)

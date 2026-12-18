@@ -35,6 +35,10 @@ type Summary struct {
 	TransactionDefense uint `json:"transactionDefense"`
 	LostAttack         uint `json:"lostAttack"`
 	LostDefense        uint `json:"lostDefense"`
+	// StaminaSpent is profile stamina minus what the report says was left,
+	// over those who fought — a skipped battle spends nothing, even though
+	// its report shows 0 left.
+	StaminaSpent uint `json:"staminaSpent"`
 }
 
 func (summary Summary) Income() uint {
@@ -96,9 +100,9 @@ type Details struct {
 	DefenseCount    int      `json:"defenseCount"`
 	DefenseSuccess  int      `json:"defenseSuccess"`
 	SkippedCount    int      `json:"skippedCount"`
-	StaminaSpent    uint     `json:"staminaSpent"`
 	StaminaSpentAvg float64  `json:"staminaSpentAvg"`
-	// StaminaSamples counts the players StaminaSpent was measured on, so
+	// StaminaSamples counts the players Summary.StaminaSpent was measured
+	// on, so
 	// several squads' averages can be combined.
 	StaminaSamples int `json:"staminaSamples"`
 	Experience      uint     `json:"experience"`
@@ -190,8 +194,8 @@ func Build(in Input) (Summary, Details) {
 			summary.Reported++
 			addReport(&summary, &details, player)
 
-			if (hasProfile && report.Stamina <= profile.Stamina) {
-				details.StaminaSpent += profile.Stamina - report.Stamina
+			if (hasProfile && !report.IsSkipped && report.Stamina <= profile.Stamina) {
+				summary.StaminaSpent += profile.Stamina - report.Stamina
 				staminaSamples++
 			}
 
@@ -209,7 +213,7 @@ func Build(in Input) (Summary, Details) {
 
 	details.StaminaSamples = staminaSamples
 	if (staminaSamples > 0) {
-		details.StaminaSpentAvg = float64(details.StaminaSpent) / float64(staminaSamples)
+		details.StaminaSpentAvg = float64(summary.StaminaSpent) / float64(staminaSamples)
 	}
 
 	sort.SliceStable(details.Players, func(i, j int) bool { return details.Players[i].Name < details.Players[j].Name })
@@ -286,6 +290,7 @@ func Total(summaries []Summary) Summary {
 		total.TransactionDefense += summary.TransactionDefense
 		total.LostAttack += summary.LostAttack
 		total.LostDefense += summary.LostDefense
+		total.StaminaSpent += summary.StaminaSpent
 	}
 
 	return total
@@ -303,16 +308,15 @@ func TotalDetails(all []Details) Details {
 		total.DefenseCount += details.DefenseCount
 		total.DefenseSuccess += details.DefenseSuccess
 		total.SkippedCount += details.SkippedCount
-		total.StaminaSpent += details.StaminaSpent
 		total.Experience += details.Experience
 		total.Vkc += details.Vkc
 		total.StaminaSamples += details.StaminaSamples
 	}
 
-	if (total.StaminaSamples > 0) {
-		total.StaminaSpentAvg = float64(total.StaminaSpent) / float64(total.StaminaSamples)
-	}
 	total.Summary = Total(summaries)
+	if (total.StaminaSamples > 0) {
+		total.StaminaSpentAvg = float64(total.Summary.StaminaSpent) / float64(total.StaminaSamples)
+	}
 
 	return total
 }

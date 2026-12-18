@@ -14,7 +14,7 @@
   <div class="budget-row sub"><dt>мощность</dt><dd>{{.Summary.DefensePower}}</dd></div>
   {{if .Details.SkippedCount}}<div class="budget-row"><dt>пропустили битву</dt><dd>{{.Details.SkippedCount}}</dd></div>{{end}}
   <div class="budget-group">🔋 выносливость</div>
-  <div class="budget-row sub"><dt>потрачено</dt><dd>-{{.Details.StaminaSpent}}</dd></div>
+  <div class="budget-row sub"><dt>потрачено</dt><dd>-{{.Summary.StaminaSpent}}</dd></div>
   <div class="budget-row sub"><dt>в среднем</dt><dd>~{{printf "%.0f" .Details.StaminaSpentAvg}} на игрока</dd></div>
   <div class="budget-group">💵 деньги</div>
   <div class="budget-row sub"><dt>доход (атака)</dt><dd>+{{.Summary.IncomeAttack}}</dd></div>
@@ -49,7 +49,7 @@
   {{if .HasReport}}
   <td>{{.Role}}</td>
   <td class="{{.ResultClass}}">{{.Result}}</td>
-  <td>{{.StaminaLeft}}</td>
+  <td>{{if .Skipped}}<span class="hint">не тратил</span>{{else}}{{.StaminaLeft}}{{end}}</td>
   <td>{{.ReportMoney}}</td>
   {{else}}
   <td colspan="4" class="hint">нет отчёта</td>
