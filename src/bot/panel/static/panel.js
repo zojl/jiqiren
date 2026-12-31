@@ -1306,3 +1306,462 @@ function casinoSha256Hex(text) {
   initialStops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
   renderStake();
 })();
+
+// Instant lottery: the ticket is bought (and settled) at once; the page
+// covers it with a foil the player scratches off.
+(function () {
+  var root = document.querySelector("[data-lottery]");
+  if (!root) {
+    return;
+  }
+
+  var SYMBOLS = JSON.parse(root.getAttribute("data-symbols"));
+  var PRIZES = [["J", 1000, 1], ["D", 200, 5], ["L", 50, 20], ["C", 10, 100], ["B", 3, 600], ["X", 2, 1000], ["Z", 1, 1600]];
+  var REVEAL_AT = 0.5; // a cell opens by itself once half of it is scratched
+
+  var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
+  var seedHash = root.getAttribute("data-seed-hash");
+  var busy = false; // buying, or a ticket still under foil
+  var current = null;
+  var revealed = [];
+  var customClientSeed = false;
+
+  var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
+  var priceInput = root.querySelector('input[name="price"]');
+  var clientSeedInput = root.querySelector('input[name="clientSeed"]');
+  var buyButton = root.querySelector('[data-action="buy"]');
+  var revealButton = root.querySelector('[data-action="reveal"]');
+  var cells = root.querySelectorAll(".lottery-cell");
+  var canvas = root.querySelector(".lottery-foil");
+  var context = canvas.getContext("2d");
+
+  function price() {
+    var value = parseInt(priceInput.value, 10);
+    return value >= 1 ? value : 0;
+  }
+
+  function renderButtons() {
+    buyButton.disabled = busy || price() === 0;
+    revealButton.hidden = !current;
+  }
+
+  // --- foil ---
+
+  function cellRect(index) {
+    var cell = cells[index];
+    var scale = canvas.width / canvas.getBoundingClientRect().width;
+    // Cells and the canvas share the ticket as offset parent; the canvas
+    // starts inside the ticket's padding, so measure from the canvas.
+    return {
+      x: (cell.offsetLeft - canvas.offsetLeft) * scale,
+      y: (cell.offsetTop - canvas.offsetTop) * scale,
+      w: cell.offsetWidth * scale,
+      h: cell.offsetHeight * scale
+    };
+  }
+
+  function coverAll() {
+    var box = canvas.getBoundingClientRect();
+    var ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(box.width * ratio);
+    canvas.height = Math.round(box.height * ratio);
+
+    context.globalCompositeOperation = "source-over";
+    var foil = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    foil.addColorStop(0, "#8f969c");
+    foil.addColorStop(0.5, "#d9dee2");
+    foil.addColorStop(1, "#8f969c");
+    for (var i = 0; i < cells.length; i++) {
+      var rect = cellRect(i);
+      context.fillStyle = foil;
+      context.fillRect(rect.x, rect.y, rect.w, rect.h);
+      context.fillStyle = "rgba(0, 0, 0, 0.35)";
+      context.font = Math.round(rect.h * 0.4) + "px sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("?", rect.x + rect.w / 2, rect.y + rect.h / 2);
+    }
+    revealed = [false, false, false, false, false, false, false, false, false];
+  }
+
+  function clearCell(index) {
+    var rect = cellRect(index);
+    context.clearRect(rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2);
+    revealed[index] = true;
+  }
+
+  function scratchedShare(index) {
+    var rect = cellRect(index);
+    var pixels = context.getImageData(Math.round(rect.x), Math.round(rect.y), Math.max(1, Math.round(rect.w)), Math.max(1, Math.round(rect.h))).data;
+    var clear = 0, total = 0;
+    for (var p = 3; p < pixels.length; p += 4 * 16) {
+      total++;
+      if (pixels[p] === 0) {
+        clear++;
+      }
+    }
+    return total ? clear / total : 0;
+  }
+
+  function checkRevealed() {
+    if (!current) {
+      return;
+    }
+    for (var i = 0; i < cells.length; i++) {
+      if (!revealed[i] && scratchedShare(i) >= REVEAL_AT) {
+        clearCell(i);
+      }
+    }
+    if (revealed.every(Boolean)) {
+      finish();
+    }
+  }
+
+  var last = null;
+  var strokes = 0;
+
+  function pointAt(event) {
+    var box = canvas.getBoundingClientRect();
+    var scale = canvas.width / box.width;
+    return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };
+  }
+
+  function scratch(event) {
+    if (!current) {
+      return;
+    }
+    var point = pointAt(event);
+    context.globalCompositeOperation = "destination-out";
+    context.lineWidth = cellRect(0).h * 0.38;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.beginPath();
+    context.moveTo((last || point).x, (last || point).y);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+    last = point;
+    if (++strokes % 12 === 0) {
+      checkRevealed();
+    }
+  }
+
+  canvas.addEventListener("pointerdown", function (event) {
+    if (!current) {
+      return;
+    }
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // Scratching works without capture, just stops at the ticket's edge.
+    }
+    last = null;
+    scratch(event);
+  });
+  canvas.addEventListener("pointermove", function (event) {
+    if (event.buttons) {
+      scratch(event);
+    }
+  });
+  ["pointerup", "pointercancel"].forEach(function (type) {
+    canvas.addEventListener(type, function () {
+      last = null;
+      checkRevealed();
+    });
+  });
+
+  revealButton.addEventListener("click", function () {
+    for (var i = 0; i < cells.length; i++) {
+      clearCell(i);
+    }
+    finish();
+  });
+
+  // --- buying ---
+
+  function finish() {
+    if (!current) {
+      return;
+    }
+    var json = current;
+    current = null;
+    var ticket = json.ticket;
+
+    if (ticket.win) {
+      cells.forEach(function (cell, i) {
+        if (ticket.letters.charAt(i) === winLetter(ticket)) {
+          cell.classList.add("lottery-hit");
+        }
+      });
+    }
+    var result = field("result");
+    result.textContent = ticket.win ? ticket.win + ticket.win + ticket.win + " " + ticket.net + "💵" : "без выигрыша";
+    result.className = "slots-result " + (ticket.isWin ? "casino-credit" : "casino-debit");
+    balance = json.balanceRaw;
+    casinoShowBalance(root, balance, ticket.isWin ? "win" : "loss");
+    field("history").insertBefore(ticketRow(ticket), field("history").firstChild);
+    root.querySelector(".roulette-history-empty").hidden = true;
+    busy = false;
+    renderButtons();
+  }
+
+  function winLetter(ticket) {
+    var number = ticket.number, upTo = 0;
+    for (var i = 0; i < PRIZES.length; i++) {
+      upTo += PRIZES[i][2];
+      if (number < upTo) {
+        return PRIZES[i][0];
+      }
+    }
+    return "";
+  }
+
+  function ticketRow(ticket) {
+    var row = document.createElement("tr");
+    row.setAttribute("data-ticket-id", ticket.id);
+    row.setAttribute("data-server-seed", ticket.serverSeed);
+    row.setAttribute("data-server-seed-hash", ticket.serverSeedHash);
+    row.setAttribute("data-client-seed", ticket.clientSeed);
+    row.setAttribute("data-number", ticket.number);
+    row.setAttribute("data-letters", ticket.letters);
+
+    var cell = function (className) {
+      var td = document.createElement("td");
+      if (className) {
+        td.className = className;
+      }
+      row.appendChild(td);
+      return td;
+    };
+
+    cell().textContent = ticket.date;
+    var mini = cell("slots-mini");
+    ticket.rows.forEach(function (line, i) {
+      if (i > 0) {
+        mini.appendChild(document.createElement("br"));
+      }
+      mini.appendChild(document.createTextNode(line));
+    });
+    cell().textContent = ticket.price;
+    cell().textContent = ticket.payout;
+    cell(ticket.isWin ? "casino-credit" : "casino-debit").textContent = ticket.net;
+    var verify = document.createElement("button");
+    verify.type = "button";
+    verify.className = "link lottery-verify-ticket";
+    verify.textContent = "проверить";
+    cell().appendChild(verify);
+
+    return row;
+  }
+
+  priceInput.addEventListener("input", renderButtons);
+
+  buyButton.addEventListener("click", function () {
+    var cost = price();
+    if (busy || cost === 0) {
+      return;
+    }
+    if (cost > balance) {
+      showErrorPopup("Не хватает денег на балансе");
+      return;
+    }
+
+    busy = true;
+    renderButtons();
+    casinoShowBalance(root, balance - cost);
+    field("result").textContent = "";
+    cells.forEach(function (cell) {
+      cell.textContent = "";
+      cell.classList.remove("lottery-hit");
+    });
+    coverAll();
+
+    fetch(root.getAttribute("data-buy-url"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seedHash: seedHash, clientSeed: clientSeedInput.value, price: cost })
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (json.nextSeedHash) {
+          seedHash = json.nextSeedHash;
+          field("seedHash").textContent = seedHash;
+        }
+        if (json.error) {
+          throw new Error(json.error);
+        }
+
+        json.ticket.cells.forEach(function (emoji, i) { cells[i].textContent = emoji; });
+        current = json;
+        if (!customClientSeed) {
+          clientSeedInput.value = casinoRandomClientSeed();
+        }
+        renderButtons();
+      })
+      .catch(function (error) {
+        busy = false;
+        casinoShowBalance(root, balance);
+        renderButtons();
+        showErrorPopup(error && error.message ? error.message : "Не удалось купить билет");
+      });
+  });
+
+  clientSeedInput.value = casinoRandomClientSeed();
+  clientSeedInput.addEventListener("input", function () {
+    customClientSeed = true;
+  });
+  root.querySelector('[data-action="new-client-seed"]').addEventListener("click", function () {
+    clientSeedInput.value = casinoRandomClientSeed();
+    customClientSeed = false;
+  });
+
+  // --- verifier: the same algorithm as casino/lottery.go ---
+
+  function stream(serverSeed, message) {
+    var block = 0, view = null, offset = 0;
+    function next() {
+      if (view && offset + 4 <= view.byteLength) {
+        var value = view.getUint32(offset);
+        offset += 4;
+        return Promise.resolve(value);
+      }
+      return casinoHmac(serverSeed, message(block++)).then(function (digest) {
+        view = digest;
+        offset = 0;
+        return next();
+      });
+    }
+    function below(n) {
+      var acceptBelow = Math.floor(4294967296 / n) * n;
+      return next().then(function (value) {
+        return value < acceptBelow ? value % n : below(n);
+      });
+    }
+    return below;
+  }
+
+  function computeTicket(serverSeed, clientSeed) {
+    var numberBelow = stream(serverSeed, function (block) { return block === 0 ? clientSeed : clientSeed + ":" + block; });
+    return numberBelow(10000).then(function (number) {
+      var prize = null, upTo = 0;
+      for (var i = 0; i < PRIZES.length; i++) {
+        upTo += PRIZES[i][2];
+        if (number < upTo) {
+          prize = PRIZES[i];
+          break;
+        }
+      }
+
+      var below = stream(serverSeed, function (block) { return clientSeed + ":cells:" + block; });
+      var pool = [];
+      "JDLCBXZ".split("").forEach(function (symbol) {
+        if (!(prize && symbol === prize[0])) {
+          pool.push(symbol, symbol);
+        }
+      });
+      var picks = prize ? 6 : 9;
+      var chain = Promise.resolve();
+      for (var p = 0; p < picks; p++) {
+        (function (i) {
+          chain = chain.then(function () { return below(pool.length - i); }).then(function (offset) {
+            var j = i + offset, swap = pool[i];
+            pool[i] = pool[j];
+            pool[j] = swap;
+          });
+        })(p);
+      }
+      var layout;
+      chain = chain.then(function () {
+        layout = (prize ? [prize[0], prize[0], prize[0]] : []).concat(pool.slice(0, picks));
+      });
+      for (var s = 8; s > 0; s--) {
+        (function (i) {
+          chain = chain.then(function () { return below(i + 1); }).then(function (j) {
+            var swap = layout[i];
+            layout[i] = layout[j];
+            layout[j] = swap;
+          });
+        })(s);
+      }
+      return chain.then(function () {
+        return { number: number, letters: layout.join(""), multiplier: prize ? prize[1] : 0, symbol: prize ? prize[0] : "" };
+      });
+    });
+  }
+
+  var verifyInputs = {
+    serverSeed: root.querySelector('input[name="verifyServerSeed"]'),
+    serverSeedHash: root.querySelector('input[name="verifyServerSeedHash"]'),
+    clientSeed: root.querySelector('input[name="verifyClientSeed"]'),
+    number: root.querySelector('input[name="verifyNumber"]')
+  };
+  var expectedLetters = "";
+
+  function lettersToEmoji(letters) {
+    return letters.split("").map(function (letter) { return SYMBOLS[letter] || letter; }).join("");
+  }
+
+  function verify() {
+    var out = field("verifyResult");
+    if (!window.crypto || !crypto.subtle) {
+      out.textContent = "Проверка в браузере работает только по https";
+      return;
+    }
+
+    var expectedHash = verifyInputs.serverSeedHash.value.trim().toLowerCase();
+    var expectedNumber = verifyInputs.number.value === "" ? null : parseInt(verifyInputs.number.value, 10);
+
+    Promise.all([
+      casinoSha256Hex(verifyInputs.serverSeed.value),
+      computeTicket(verifyInputs.serverSeed.value, verifyInputs.clientSeed.value)
+    ]).then(function (results) {
+      var ticket = results[1];
+      var hashOk = results[0] === expectedHash;
+      var numberOk = expectedNumber === null || ticket.number === expectedNumber;
+      var lettersOk = expectedLetters === "" || ticket.letters === expectedLetters;
+      var prize = ticket.multiplier ? lettersToEmoji(ticket.symbol + ticket.symbol + ticket.symbol) + " ×" + ticket.multiplier : "без приза";
+      out.textContent =
+        (hashOk ? "✅ хеш совпал" : "❌ хеш не совпал: " + results[0]) +
+        " · билет № " + ticket.number + (expectedNumber === null ? "" : (numberOk ? " ✅" : " ❌ записан № " + expectedNumber)) +
+        " · " + prize +
+        " · раскладка " + lettersToEmoji(ticket.letters) + (expectedLetters === "" ? "" : (lettersOk ? " ✅" : " ❌"));
+      out.className = "roulette-verify-result " + (hashOk && numberOk && lettersOk ? "casino-credit" : "casino-debit");
+    });
+  }
+
+  root.querySelector('[data-action="verify"]').addEventListener("click", function () {
+    expectedLetters = "";
+    verify();
+  });
+
+  field("history").addEventListener("click", function (event) {
+    var button = event.target.closest(".lottery-verify-ticket");
+    if (!button) {
+      return;
+    }
+    var row = button.closest("tr");
+    verifyInputs.serverSeed.value = row.getAttribute("data-server-seed");
+    verifyInputs.serverSeedHash.value = row.getAttribute("data-server-seed-hash");
+    verifyInputs.clientSeed.value = row.getAttribute("data-client-seed");
+    verifyInputs.number.value = row.getAttribute("data-number");
+    expectedLetters = row.getAttribute("data-letters");
+    var details = root.querySelector(".roulette-fairness");
+    details.open = true;
+    details.scrollIntoView({ behavior: "smooth", block: "start" });
+    verify();
+  });
+
+  // Until the first purchase the ticket shows the latest one, opened.
+  var latest = field("history").querySelector("tr");
+  if (latest) {
+    latest.getAttribute("data-letters").split("").forEach(function (letter, i) { cells[i].textContent = SYMBOLS[letter]; });
+  } else {
+    coverAll();
+  }
+  window.addEventListener("resize", function () {
+    if (current) {
+      coverAll();
+    }
+  });
+  renderButtons();
+})();

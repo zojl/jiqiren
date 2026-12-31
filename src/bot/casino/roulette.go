@@ -1,13 +1,10 @@
 package casino
 
 import (
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"strconv"
 	"unicode"
 	"unicode/utf8"
 )
@@ -153,8 +150,6 @@ func RoulettePayout(bets []RouletteBet, number int) int64 {
 // its 64-char hex form, not the decoded bytes — so anyone can recompute it
 // with any HMAC tool.
 
-const rouletteAcceptBelow = uint64(1<<32) / RoulettePockets * RoulettePockets
-
 func GenerateServerSeed() (string, error) {
 	buffer := make([]byte, 32)
 	if _, err := rand.Read(buffer); (err != nil) {
@@ -170,23 +165,7 @@ func ServerSeedHash(serverSeed string) string {
 }
 
 func SpinNumber(serverSeed string, clientSeed string) int {
-	for round := 0; ; round++ {
-		message := clientSeed
-		if (round > 0) {
-			message += ":" + strconv.Itoa(round)
-		}
-
-		mac := hmac.New(sha256.New, []byte(serverSeed))
-		mac.Write([]byte(message))
-		digest := mac.Sum(nil)
-
-		for offset := 0; offset+4 <= len(digest); offset += 4 {
-			value := uint64(binary.BigEndian.Uint32(digest[offset:offset+4]))
-			if (value < rouletteAcceptBelow) {
-				return int(value % RoulettePockets)
-			}
-		}
-	}
+	return newRoundsStream(serverSeed, clientSeed).below(RoulettePockets)
 }
 
 const MaxClientSeedLength = 64

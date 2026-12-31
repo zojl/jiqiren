@@ -111,3 +111,33 @@ type CasinoSlotsSpin struct {
 	Payout int64 `gorm:"not null"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_slots_spins_user_created,priority:2"`
 }
+
+const (
+	CasinoKindLotteryBet = "lottery_bet"
+	CasinoKindLotteryWin = "lottery_win"
+)
+
+// CasinoLotterySeed is the instant lottery's pending server seed.
+type CasinoLotterySeed struct {
+	UserId uint `gorm:"primaryKey;autoIncrement:false"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64"`
+	Created time.Time `gorm:"autoCreateTime"`
+}
+
+// CasinoLotteryTicket is one bought ticket, verifiable like a spin.
+// Cells are the nine symbols, row by row ("CJXBBBDZZ").
+type CasinoLotteryTicket struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_lottery_tickets_user_created,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64;uniqueIndex"`
+	ClientSeed string `gorm:"not null;size:256"`
+	Number int `gorm:"not null"`
+	Cells string `gorm:"not null;size:9"`
+	Price int64 `gorm:"not null"`
+	Payout int64 `gorm:"not null"`
+	Created time.Time `gorm:"autoCreateTime;index:idx_casino_lottery_tickets_user_created,priority:2"`
+}

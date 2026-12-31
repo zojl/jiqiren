@@ -1248,3 +1248,46 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 @media (max-width: 600px) {
   .slots-window { --slot-cell: 52px; }
 }
+
+/* Instant lottery */
+.lottery-machine { margin: 16px 0; }
+.lottery-ticket {
+  --lottery-cell: 76px;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.lottery-grid { display: grid; grid-template-columns: repeat(3, var(--lottery-cell)); gap: 6px; }
+.lottery-cell {
+  height: var(--lottery-cell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--lottery-cell) * 0.55);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.lottery-cell.lottery-hit {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* The foil sits exactly over the grid; touch-action keeps a finger
+   scratching the ticket from scrolling the page. */
+.lottery-foil {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+@media (max-width: 600px) {
+  .lottery-ticket { --lottery-cell: 64px; }
+}
