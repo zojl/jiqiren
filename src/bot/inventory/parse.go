@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Kind is which game screen a forwarded message comes from.
@@ -90,7 +92,9 @@ var Classes = []Class{
 	{Icon: "📵", Name: "Файрволл"},
 }
 
-var rarityIcons = []string{"▫", "▪", "🔸", "🔹"}
+// maxMarksBytes is how long the marks before the class may be — what the
+// stored rarity column (size:8) holds.
+const maxMarksBytes = 8
 var serverMarks = []string{"👨🏻‍💻", "👨‍💻"}
 
 const WayBlack = "⬛"
@@ -111,6 +115,9 @@ type Item struct {
 	Theory int
 	Cunning int
 	Wisdom int
+
+	// Rarity is what stands before the class: a rarity (▫ ▪ 🔸 🔹) or a
+	// mark the game puts there instead (💸, 🤡, 🍊…), kept as is.
 
 	// Firmware (🔰) — its own stat changes aren't shown by the game, so
 	// it's informational only.
@@ -378,10 +385,7 @@ func joinWrappedHeaders(lines []string) []string {
 }
 
 func startsWithClass(line string) bool {
-	line = positionRe.ReplaceAllString(line, "")
-	line, _ = trimAnyPrefix(line, rarityIcons)
-	line, _ = trimAnyPrefix(line, serverMarks)
-	_, ok := trimAnyPrefix(line, classIcons())
+	_, _, _, ok := splitMarks(positionRe.ReplaceAllString(line, ""))
 	return ok
 }
 
@@ -394,16 +398,6 @@ func classIcons() []string {
 	return icons
 }
 
-func trimAnyPrefix(text string, prefixes []string) (string, bool) {
-	for _, prefix := range prefixes {
-		if (strings.HasPrefix(text, prefix)) {
-			return strings.TrimPrefix(text, prefix), true
-		}
-	}
-
-	return text, false
-}
-
 func matchedPrefix(text string, prefixes []string) string {
 	for _, prefix := range prefixes {
 		if (strings.HasPrefix(text, prefix)) {
@@ -414,18 +408,78 @@ func matchedPrefix(text string, prefixes []string) string {
 	return ""
 }
 
-// parseHeader parses "[N) ][rarity][👨🏻‍💻]class Name (stats)".
+// splitMarks splits what stands before the class icon off rest: the
+// server sign (anywhere among the marks) and the other marks — a rarity
+// or any other emoji the game puts there (💸, 🤡, 🍊…). Marks may only be
+// emoji: a letter, digit or plain punctuation means this isn't an item
+// header (ok == false), and so does a run longer than maxMarksBytes.
+func splitMarks(rest string) (marks string, isServer bool, after string, ok bool) {
+	classes := classIcons()
+	for (rest != "") {
+		if (matchedPrefix(rest, classes) != "") {
+			return marks, isServer, rest, len(marks) <= maxMarksBytes
+		}
+		if server := matchedPrefix(rest, serverMarks); (server != "") {
+			isServer = true
+			rest = strings.TrimPrefix(rest, server)
+			continue
+		}
+
+		symbol := leadingSymbol(rest)
+		if (symbol == "") {
+			return "", false, rest, false
+		}
+		marks += symbol
+		rest = strings.TrimPrefix(rest, symbol)
+		if (len(marks) > maxMarksBytes) {
+			return "", false, rest, false
+		}
+	}
+
+	return "", false, rest, false
+}
+
+// leadingSymbol is the emoji text starts with, with what joins onto it
+// (skin tones, zero-width-joined parts); "" when text doesn't start with
+// an emoji or symbol.
+func leadingSymbol(text string) string {
+	first, size := utf8.DecodeRuneInString(text)
+	if (first == utf8.RuneError || first < 0x2000 || unicode.IsLetter(first) || unicode.IsDigit(first) || unicode.IsSpace(first)) {
+		return ""
+	}
+
+	end := size
+	for (end < len(text)) {
+		next, nextSize := utf8.DecodeRuneInString(text[end:])
+		switch {
+		case next >= 0x1F3FB && next <= 0x1F3FF: // skin tone
+			end += nextSize
+		case next == 0x200D: // zero-width joiner: the next rune belongs too
+			end += nextSize
+			if (end < len(text)) {
+				_, joinedSize := utf8.DecodeRuneInString(text[end:])
+				end += joinedSize
+			}
+		default:
+			return text[:end]
+		}
+	}
+
+	return text[:end]
+}
+
+// parseHeader parses "[N) ][marks][👨🏻‍💻]class Name (stats)" — see
+// splitMarks for what may stand before the class.
 func parseHeader(line string) (Item, bool) {
 	item := Item{}
 	rest := positionRe.ReplaceAllString(line, "")
 
-	item.Rarity = matchedPrefix(rest, rarityIcons)
-	rest = strings.TrimPrefix(rest, item.Rarity)
-
-	if server := matchedPrefix(rest, serverMarks); (server != "") {
-		item.IsServer = true
-		rest = strings.TrimPrefix(rest, server)
+	marks, isServer, rest, ok := splitMarks(rest)
+	if (!ok) {
+		return Item{}, false
 	}
+	item.Rarity = marks
+	item.IsServer = isServer
 
 	item.Class = matchedPrefix(rest, classIcons())
 	if (item.Class == "") {

@@ -405,3 +405,117 @@ func TestParseHeaderEdgeCases(t *testing.T) {
 		t.Fatalf("no stats: %+v", noStats.Items)
 	}
 }
+
+// A storage page with items marked by something other than a rarity in
+// front of the class (💸, 🤡): they used to be dropped silently.
+const storageWithMarks = `🏭Склад:
+
+21) 🔸📳🏷UbunTouch (+15📡, +40💾, +15🔎)
+ - Скрафчено предметов: 0
+Цена: 4108💵
+
+22) 💸🖥🏷Комп майнера (+30📡, +20💾)
+ - Скрафчено предметов: 0
+Цена: 4308💵
+
+23) 🔸🔀Медленный VPN (+1📡, +1💾, +9📱, +1🔎)
+ - Открыто коробок: 0
+Выдано 25 выдающимся участникам применения 0day 🌌Galaxy
+❌Невозможно продать
+
+24) 🤡⌚DumbWatch (+21📡, +32💾)
+ - Побед на арене: 0
+Цена: 5790💵
+
+25) 🔸⌚Квантовые часы (+20📡, +32💾)
+ - Побед на арене: 0
+Выдано 25 выдающимся участникам применения 0day 🌉DarkBridge.
+❌Невозможно продать
+
+26) 🔸🖥NeoPC (+32📡, +20💾)
+ - Открыто коробок: 0
+Выдано 25 выдающимся участникам применения 0day 🎇Supernova.
+❌Невозможно продать
+
+27) 👨🏻‍💻⌚🏷MQTT серевр (+1💾)
+Цена: 75💵
+
+28) 🔸📳iSmart (+12📡, +42💾, +16🔎)
+ - Побед в битвах: 0
+Выдано 25 выдающимся участникам применения 0day 🌅WaterWalk.
+❌Невозможно продать
+
+29) 🔸💻GameTop (+42📡, +12💾, +16📱)
+ - Побеждено боссов: 0
+Выдано 10 выдающимся участникам применения 0day 🏞R0ckCr4ck.
+❌Невозможно продать
+
+30) 🔸📵Тындекс Стоп (+2📡, +10🔎)
+ - Отбитых грабежей: 0
+Выдано 10 выдающимся участникам применения 0day 🌆ShadowGrid
+❌Невозможно продать
+
+Страница 3 из 4`
+
+func TestParseItemsWithUnknownMarks(t *testing.T) {
+	message := mustParse(t, storageWithMarks, KindStorage)
+	if (len(message.Items) != 10 || message.Page != 3 || message.TotalPages != 4) {
+		t.Fatalf("parsed %d items (page %d/%d), want all 10", len(message.Items), message.Page, message.TotalPages)
+	}
+
+	miner := message.Items[1]
+	if (miner.Rarity != "💸" || miner.Class != "🖥" || miner.Name != "🏷Комп майнера" || miner.Practice != 30 || miner.Theory != 20 || miner.Price != 4308) {
+		t.Fatalf("miner = %+v", miner)
+	}
+	if (miner.Title() != "💸🖥🏷Комп майнера") {
+		t.Fatalf("title %q", miner.Title())
+	}
+
+	clown := message.Items[3]
+	if (clown.Rarity != "🤡" || clown.Class != "⌚" || clown.Name != "DumbWatch" || clown.Theory != 32) {
+		t.Fatalf("clown = %+v", clown)
+	}
+
+	server := message.Items[6]
+	if (server.Rarity != "" || !server.IsServer || server.Class != "⌚" || server.Name != "🏷MQTT серевр" || server.Theory != 1) {
+		t.Fatalf("server = %+v", server)
+	}
+
+	if (message.Items[0].Rarity != "🔸" || message.Items[9].Class != "📵" || !message.Items[9].Unsellable) {
+		t.Fatalf("known rarities: %+v / %+v", message.Items[0], message.Items[9])
+	}
+}
+
+// What stands before the class may only be emoji — letters, digits or
+// plain punctuation there mean it isn't an item header.
+func TestUnknownMarksStayEmojiOnly(t *testing.T) {
+	notItems := []string{
+		"🏡Дом:\n\n1) Х⌚Часы (+1📡)\n\nСтраница 1 из 1",
+		"🏡Дом:\n\n1) 7⌚Часы (+1📡)\n\nСтраница 1 из 1",
+		"🏡Дом:\n\n1) -⌚Часы (+1📡)\n\nСтраница 1 из 1",
+		"🏡Дом:\n\n1) 💸💸💸⌚Часы (+1📡)\n\nСтраница 1 из 1", // longer than a stored rarity fits
+	}
+	for _, text := range notItems {
+		if message := mustParse(t, text, KindHome); (len(message.Items) != 0) {
+			t.Errorf("%q parsed as %+v", text, message.Items)
+		}
+	}
+
+	// 🍊 marks some devices too.
+	orange := mustParse(t, "🏡Дом:\n\n1) 🍊📳Апельсинофон (+5📡, +7🔎)\n\nСтраница 1 из 1", KindHome)
+	if (len(orange.Items) != 1 || orange.Items[0].Rarity != "🍊" || orange.Items[0].Class != "📳" || orange.Items[0].Title() != "🍊📳Апельсинофон") {
+		t.Fatalf("🍊: %+v", orange.Items)
+	}
+
+	// A wrapped header with a mark is still glued back together.
+	wrapped := mustParse(t, "🏡Дом:\n\n1) 🤡⌚DumbWatch\n(+21📡, +32💾)\n\nСтраница 1 из 1", KindHome)
+	if (len(wrapped.Items) != 1 || wrapped.Items[0].Rarity != "🤡" || wrapped.Items[0].Theory != 32) {
+		t.Fatalf("wrapped: %+v", wrapped.Items)
+	}
+
+	// A mark next to a server sign and a rarity, in either order.
+	both := mustParse(t, "🏡Дом:\n\n1) 🔹👨🏻‍💻🔀WireGuard сервер (+2📡)\n2) 💸👨🏻‍💻🔀Майнер VPN (+3📡)\n\nСтраница 1 из 1", KindHome)
+	if (len(both.Items) != 2 || both.Items[0].Rarity != "🔹" || !both.Items[0].IsServer || both.Items[1].Rarity != "💸" || !both.Items[1].IsServer || both.Items[1].Class != "🔀") {
+		t.Fatalf("server marks: %+v", both.Items)
+	}
+}
