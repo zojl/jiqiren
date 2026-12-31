@@ -21,6 +21,7 @@ func GetAllModels() []interface{} {
 		AuditLog{},
 		ScheduledMessage{},
 		BudgetSnapshot{},
+		BattleSnapshot{},
 		PlannedTarget{},
 		InventoryDraft{},
 		InventoryDraftMessage{},

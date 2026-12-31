@@ -130,3 +130,26 @@ func TestSplitIntoChunks(t *testing.T) {
 		t.Fatal("an overlong line stays whole")
 	}
 }
+
+func TestBuildsSummary(t *testing.T) {
+	items := []inventory.Item{
+		{Class: "🖥", Name: "PDP-1", IsServer: true, Practice: 56, Theory: 39, Cunning: -1},
+		{Class: "⌚", Name: "Часы", Theory: 3},
+		{Class: "📵", Name: "NetShark", Way: inventory.WayBlack, Wisdom: 13},
+		{Class: "📵", Name: "Глушилка", Cunning: 4},
+	}
+
+	got := buildsSummary(items, inventory.Player{Known: true, Level: 10, Way: inventory.WayBlack})
+	want := "⚔️ атака:\n🖥PDP-1\n📵Глушилка\n= +121⚔️\n\n🛡️ защита:\n🖥PDP-1\n⌚Часы\n📵NetShark\n= +123🛡️"
+	if (got != want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// A ⬜ player can't wear NetShark, and nothing at all adds attack here.
+	defenseOnly := []inventory.Item{{Class: "⌚", Name: "Часы", Theory: 3}, items[2]}
+	got = buildsSummary(defenseOnly, inventory.Player{Known: true, Level: 10, Way: inventory.WayWhite})
+	want = "⚔️ атака:\nнечего надеть\n\n🛡️ защита:\n⌚Часы\n= +6🛡️"
+	if (got != want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

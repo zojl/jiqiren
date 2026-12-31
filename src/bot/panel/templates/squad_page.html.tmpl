@@ -39,6 +39,7 @@
   </div>
 </dl>
 
+<a class="btn btn-nav" href="/panel/squads/{{.Code}}/battles">битвы</a>
 {{if .CanViewSchedule}}
 <a class="btn btn-nav" href="/panel/squads/{{.Code}}/schedule">рассылки</a>
 {{end}}
@@ -82,12 +83,12 @@
   <td>🛡️{{.Defense}}</td>
   <td>📡{{.Practice}} 💾{{.Theory}} 📱{{.Cunning}} 🔎{{.Wisdom}}</td>
   {{if $.CanManageMembers}}
-  <td>{{if .CanFreeze}}<form method="post" action="/panel/squads/{{$.Code}}/members/{{.VkId}}/freeze" onsubmit="return confirm('Заморозить игрока? Бот перестанет его пинговать до нового профиля или отчёта.');" class="inline"><button type="submit" class="icon-select-btn" title="заморозить, чтобы бот не пинговал">❄️</button></form>{{end}}{{if .IsOverride}}<form method="post" action="/panel/squads/{{$.Code}}/members/{{.VkId}}/remove" onsubmit="return confirm('Открепить от отряда?');" class="inline"><button type="submit" class="danger">✕</button></form>{{end}}</td>
+  <td>{{if .CanFreeze}}<form method="post" action="/panel/squads/{{$.Code}}/members/{{.VkId}}/freeze" onsubmit="return confirm('Заморозить игрока? Бот перестанет его пинговать до нового профиля или отчёта.');" class="inline"><button type="submit" class="icon-select-btn" title="заморозить, чтобы бот не пинговал">❄️</button></form>{{end}}{{if .CanThaw}}<form method="post" action="/panel/squads/{{$.Code}}/members/{{.VkId}}/thaw" onsubmit="return confirm('Разморозить игрока? Бот снова будет его пинговать.');" class="inline"><button type="submit" class="icon-select-btn" title="разморозить, чтобы бот снова пинговал">☀️</button></form>{{end}}{{if .IsOverride}}<form method="post" action="/panel/squads/{{$.Code}}/members/{{.VkId}}/remove" onsubmit="return confirm('Открепить от отряда?');" class="inline"><button type="submit" class="danger">✕</button></form>{{end}}</td>
   {{end}}
 </tr>
 {{if .HasReport}}
 <tr class="report-row">
-  <td colspan="9" class="hint">↳ отчёт за битву: 🔋{{.ReportStamina}} 💵{{.ReportMoney}}</td>
+  <td colspan="9" class="hint">↳ отчёт за битву: {{if .ReportSkipped}}пропустил{{else}}🔋{{.ReportStamina}}{{end}} 💵{{.ReportMoney}}</td>
 </tr>
 {{end}}
 {{end}}

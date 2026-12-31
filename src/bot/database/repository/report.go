@@ -29,3 +29,29 @@ func FindReportsByIds(ids []uint) ([]model.Report, error) {
 
 	return reports, err
 }
+
+// FindLatestReportDates returns each user's most recent report moment
+// (by MessageDate); users without reports are absent from the map.
+func FindLatestReportDates(userIds []uint) (map[uint]time.Time, error) {
+	result := make(map[uint]time.Time, len(userIds))
+	if (len(userIds) == 0) {
+		return result, nil
+	}
+
+	rows := []struct {
+		UserId uint
+		Last   time.Time
+	}{}
+	db := database.GetDb()
+	err := db.Model(&model.Report{}).Select("user_id, MAX(message_date) AS last").
+		Where("user_id IN ?", userIds).Group("user_id").Scan(&rows).Error
+	if (err != nil) {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		result[row.UserId] = row.Last
+	}
+
+	return result, nil
+}

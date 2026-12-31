@@ -38,3 +38,16 @@ func targetMatchesDirective(targetId uint, directive *uint, ownFractionId uint) 
 
 	return targetId == *directive
 }
+
+// IsIdeallyPrepared reuses the same "отлично" thresholds already shown
+// per-player (StaminaRating/MoneyRating), plus a matching target. Stamina
+// uses the stricter Ideal cutoff here, not the StaminaRating/"отлично"
+// color threshold — a player can read as green in the table
+// (>= StaminaRecommended) without being fully topped-up enough to count as
+// ready for the battle summary.
+func IsIdeallyPrepared(profile model.Profile, squad *model.Team, thresholds Thresholds) bool {
+	return profile.TargetId != nil &&
+		TargetMatches(profile, squad, nil) &&
+		profile.Stamina >= thresholds.StaminaIdeal &&
+		MoneyRating(profile.Money, thresholds) == "отлично"
+}

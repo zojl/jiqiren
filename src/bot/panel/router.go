@@ -56,6 +56,10 @@ func NewRouter() chi.Router {
 		r.Post("/squads/{code}/members", handlers.AddSquadMemberOverride)
 		r.Post("/squads/{code}/members/{vk_id}/remove", handlers.RemoveSquadMemberOverride)
 		r.Post("/squads/{code}/members/{vk_id}/freeze", handlers.FreezeSquadMember)
+		r.Post("/squads/{code}/members/{vk_id}/thaw", handlers.ThawSquadMember)
+
+		r.Get("/squads/{code}/battles", handlers.BattleArchive)
+		r.Get("/squads/{code}/battles/{date}", handlers.BattleDetails)
 
 		r.Get("/squads/{code}/schedule", handlers.SquadSchedule)
 		r.Get("/squads/{code}/schedule/new", handlers.NewScheduledMessageForm)
@@ -103,6 +107,8 @@ func NewRouter() chi.Router {
 		r.Post("/fraction/message", handlers.SetFractionMessage)
 		r.Get("/fraction/settings", handlers.FractionSettingsForm)
 		r.Post("/fraction/settings", handlers.SetFractionReadinessSettings)
+		r.Get("/fraction/battles", handlers.FractionBattles)
+		r.Get("/fraction/battles/{date}", handlers.FractionBattleDay)
 		r.Get("/fraction/budget", handlers.BudgetPage)
 		r.Get("/fraction/budget/actual", handlers.BudgetActual)
 		r.Get("/fraction/budget/chart", handlers.BudgetChart)
