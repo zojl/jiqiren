@@ -626,3 +626,124 @@ func TestProfileAfterAFullPaymentPaysNothing(t *testing.T) {
 	}
 	assertLedgerMatches(t, user, 1000)
 }
+
+func TestSlotsSpinIsVerifiableAndSettled(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, err := repository.PendingSlotsSeedHash(user.Id)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	rouletteHash, _ := repository.PendingRouletteSeedHash(user.Id)
+	if (rouletteHash == shown) {
+		t.Fatal("slots and roulette must have their own seeds")
+	}
+
+	result, err := repository.SpinSlots(user.Id, shown, "my seed", 10)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	spin := result.Spin
+	stops := casino.SlotsStops(spin.ServerSeed, "my seed")
+	if (casino.ServerSeedHash(spin.ServerSeed) != shown || spin.Stops != repository.FormatSlotsStops(stops)) {
+		t.Fatal("the revealed seed must match the shown hash and give the stored stops")
+	}
+	if (spin.Stake != 50 || spin.Payout != casino.SlotsPayout(casino.SlotsWindow(stops), 10)) {
+		t.Fatalf("stake %d, payout %d", spin.Stake, spin.Payout)
+	}
+	if (result.NextSeedHash == shown) {
+		t.Fatal("a spin must replace the pending seed")
+	}
+	if after, _ := repository.PendingRouletteSeedHash(user.Id); (after != rouletteHash) {
+		t.Fatal("a slots spin must not touch the roulette seed")
+	}
+	assertLedgerMatches(t, user, 1000-50+spin.Payout)
+
+	// The roulette refuses a slots hash.
+	bets, stake, _ := casino.NormalizeBets([]casino.RouletteBet{{Kind: casino.BetRed, Amount: 1}})
+	if _, err := repository.SpinRoulette(user.Id, result.NextSeedHash, "seed", bets, stake); (!errors.Is(err, repository.ErrSeedChanged)) {
+		t.Fatalf("roulette on a slots hash: err = %v", err)
+	}
+}
+
+func TestSlotsRefusalKeepsTheSeed(t *testing.T) {
+	user := fundedUser(t, 49)
+	shown, _ := repository.PendingSlotsSeedHash(user.Id)
+	if _, err := repository.SpinSlots(user.Id, shown, "seed", 10); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+	if after, _ := repository.PendingSlotsSeedHash(user.Id); (after != shown) {
+		t.Fatal("a refused spin must not replace the seed")
+	}
+	assertLedgerMatches(t, user, 49)
+}
+
+func TestConcurrentRepeatedSlotsSpinPlaysOnce(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, _ := repository.PendingSlotsSeedHash(user.Id)
+
+	ids := make(chan uint, 8)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			result, err := repository.SpinSlots(user.Id, shown, "seed", 20)
+			if (err != nil) {
+				t.Error(err)
+				return
+			}
+			ids <- result.Spin.Id
+		}()
+	}
+	wg.Wait()
+	close(ids)
+
+	distinct := map[uint]bool{}
+	for id := range ids {
+		distinct[id] = true
+	}
+	spins, _ := repository.FindSlotsSpins(user.Id, 10)
+	if (len(distinct) != 1 || len(spins) != 1) {
+		t.Fatalf("%d distinct results, %d stored spins; want 1 and 1", len(distinct), len(spins))
+	}
+	assertLedgerMatches(t, user, 1000-100+spins[0].Payout)
+}
+
+func TestConcurrentSlotsSpinsNeverOverdraw(t *testing.T) {
+	user := fundedUser(t, 250)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for attempt := 0; attempt < 5; attempt++ {
+				shown, err := repository.PendingSlotsSeedHash(user.Id)
+				if (err != nil) {
+					t.Error(err)
+					return
+				}
+				_, err = repository.SpinSlots(user.Id, shown, "seed", 10)
+				if (err == nil || errors.Is(err, repository.ErrInsufficientFunds)) {
+					return
+				}
+				if (!errors.Is(err, repository.ErrSeedChanged)) {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	spins, _ := repository.FindSlotsSpins(user.Id, 100)
+	var payouts int64
+	for _, spin := range spins {
+		payouts += spin.Payout
+	}
+	balance, _ := repository.CasinoBalance(user.Id)
+	if (balance < 0 || balance != 250-int64(len(spins))*50+payouts) {
+		t.Fatalf("balance %d after %d spins paying %d", balance, len(spins), payouts)
+	}
+	assertLedgerMatches(t, user, balance)
+}

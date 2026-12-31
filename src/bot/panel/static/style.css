@@ -1170,3 +1170,40 @@ table.roulette-history td:nth-child(2) { white-space: normal; }
   .roulette-zero { flex-basis: 26px; }
   .roulette-chip { font-size: 0.8em; }
 }
+
+/* Slots */
+.slots-machine { margin: 16px 0; }
+.slots-window {
+  --slot-cell: 64px;
+  display: grid;
+  grid-template-columns: repeat(3, var(--slot-cell));
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.slots-reel { height: calc(var(--slot-cell) * 3); overflow: hidden; }
+.slots-strip {
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.25, 1);
+  will-change: transform;
+}
+.slots-cell {
+  height: var(--slot-cell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--slot-cell) * 0.6);
+  border-radius: 4px;
+}
+.slots-cell.slots-hit { background: var(--accent); }
+.slots-result { min-height: 1.6em; margin-top: 8px; font-size: 1.3em; }
+.slots-mini { line-height: 1.15; white-space: nowrap; }
+.slots-strips { overflow-wrap: anywhere; line-height: 1.6; }
+
+@media (max-width: 600px) {
+  .slots-window { --slot-cell: 52px; }
+}

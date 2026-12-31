@@ -10,39 +10,14 @@ import (
 	"jiqiren/bot/database/model"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
-// ErrRouletteSeedChanged — the bet names a server seed hash that isn't the
-// player's pending one (e.g. another tab spun first). The player must see
-// the new commitment before betting on it.
-var ErrRouletteSeedChanged = errors.New("casino: roulette seed changed")
+// ErrRouletteSeedChanged is ErrSeedChanged, kept under the roulette's name.
+var ErrRouletteSeedChanged = ErrSeedChanged
 
-// PendingRouletteSeedHash returns the hash of the server seed the user's
-// next spin will use, creating the seed on first use. The seed itself
-// never leaves the repository before its spin.
+// PendingRouletteSeedHash — see pendingSeedHash.
 func PendingRouletteSeedHash(userId uint) (string, error) {
-	db := database.GetDb()
-
-	seed, err := casino.GenerateServerSeed()
-	if (err != nil) {
-		return "", err
-	}
-
-	pending := model.CasinoRouletteSeed{UserId: userId, ServerSeed: seed, ServerSeedHash: casino.ServerSeedHash(seed)}
-	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&pending).Error; (err != nil) {
-		return "", err
-	}
-
-	hashes := []string{}
-	if err := db.Model(&model.CasinoRouletteSeed{}).Where("user_id = ?", userId).Pluck("server_seed_hash", &hashes).Error; (err != nil) {
-		return "", err
-	}
-	if (len(hashes) == 0) {
-		return "", fmt.Errorf("casino: no pending roulette seed for user %d", userId)
-	}
-
-	return hashes[0], nil
+	return pendingSeedHash(rouletteSeedsTable, userId)
 }
 
 type RouletteSpinResult struct {
@@ -93,20 +68,16 @@ func SpinRoulette(userId uint, shownHash string, clientSeed string, bets []casin
 			return nil
 		}
 
-		pending := []model.CasinoRouletteSeed{}
-		if err := tx.Where("user_id = ?", userId).Limit(1).Find(&pending).Error; (err != nil) {
+		serverSeed, err := takePendingSeed(tx, rouletteSeedsTable, userId, shownHash)
+		if (err != nil) {
 			return err
 		}
-		if (len(pending) == 0 || pending[0].ServerSeedHash != shownHash) {
-			return ErrRouletteSeedChanged
-		}
-		seed := pending[0]
 
-		number := casino.SpinNumber(seed.ServerSeed, clientSeed)
+		number := casino.SpinNumber(serverSeed, clientSeed)
 		spin := model.CasinoRouletteSpin{
 			UserId: userId,
-			ServerSeed: seed.ServerSeed,
-			ServerSeedHash: seed.ServerSeedHash,
+			ServerSeed: serverSeed,
+			ServerSeedHash: shownHash,
 			ClientSeed: clientSeed,
 			Number: number,
 			Bets: string(betsJson),
@@ -127,13 +98,7 @@ func SpinRoulette(userId uint, shownHash string, clientSeed string, bets []casin
 			}
 		}
 
-		nextSeed, err := casino.GenerateServerSeed()
-		if (err != nil) {
-			return err
-		}
-		err = tx.Model(&model.CasinoRouletteSeed{}).Where("user_id = ?", userId).
-			Updates(map[string]interface{}{"server_seed": nextSeed, "server_seed_hash": casino.ServerSeedHash(nextSeed), "created": gorm.Expr("now()")}).Error
-		if (err != nil) {
+		if err := replacePendingSeed(tx, rouletteSeedsTable, userId); (err != nil) {
 			return err
 		}
 

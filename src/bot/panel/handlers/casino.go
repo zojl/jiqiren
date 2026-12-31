@@ -209,6 +209,10 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 		return "рулетка: ставка"
 	case model.CasinoKindRouletteWin:
 		return "рулетка: выигрыш"
+	case model.CasinoKindSlotsBet:
+		return "слоты: ставка"
+	case model.CasinoKindSlotsWin:
+		return "слоты: выигрыш"
 	}
 
 	return kind

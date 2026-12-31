@@ -80,3 +80,34 @@ type CasinoRouletteSpin struct {
 	Payout int64 `gorm:"not null"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_roulette_spins_user_created,priority:2"`
 }
+
+const (
+	CasinoKindSlotsBet = "slots_bet"
+	CasinoKindSlotsWin = "slots_win"
+)
+
+// CasinoSlotsSeed is the slots' pending server seed — kept apart from the
+// roulette's, so spinning one game never invalidates the other's page.
+type CasinoSlotsSeed struct {
+	UserId uint `gorm:"primaryKey;autoIncrement:false"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64"`
+	Created time.Time `gorm:"autoCreateTime"`
+}
+
+// CasinoSlotsSpin is one played slots spin, verifiable like a roulette
+// spin. Stops are the three reel positions, "14,6,18".
+type CasinoSlotsSpin struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_slots_spins_user_created,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64;uniqueIndex"`
+	ClientSeed string `gorm:"not null;size:256"`
+	Stops string `gorm:"not null;size:16"`
+	LineBet int64 `gorm:"not null"`
+	Stake int64 `gorm:"not null"`
+	Payout int64 `gorm:"not null"`
+	Created time.Time `gorm:"autoCreateTime;index:idx_casino_slots_spins_user_created,priority:2"`
+}

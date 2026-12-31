@@ -30,6 +30,8 @@ func GetAllModels() []interface{} {
 		CasinoLedgerEntry{},
 		CasinoRouletteSeed{},
 		CasinoRouletteSpin{},
+		CasinoSlotsSeed{},
+		CasinoSlotsSpin{},
 	}
 }
 

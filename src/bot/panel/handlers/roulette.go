@@ -157,7 +157,7 @@ func RouletteSpin(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, repository.ErrInsufficientFunds):
 		reply(http.StatusConflict, rouletteSpinResponse{Error: "Не хватает денег на балансе"})
 		return
-	case errors.Is(err, repository.ErrRouletteSeedChanged):
+	case errors.Is(err, repository.ErrSeedChanged):
 		// Hand over the current commitment so the page can show it
 		// before the player bets again.
 		hash, _ := repository.PendingRouletteSeedHash(user.Id)

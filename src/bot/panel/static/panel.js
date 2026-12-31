@@ -510,7 +510,7 @@ function mskTimeLabel(ms) {
   }
 
   function grouped(n) {
-    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
   }
 
   function compact(n) {
@@ -672,6 +672,34 @@ function mskTimeLabel(ms) {
     });
 })();
 
+// Casino helpers shared by the games.
+function casinoGroupThousands(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+}
+
+function casinoHex(buffer) {
+  return Array.prototype.map.call(new Uint8Array(buffer), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+}
+
+function casinoRandomClientSeed() {
+  var bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return casinoHex(bytes.buffer);
+}
+
+// casinoHmac resolves to HMAC-SHA256(key = serverSeed, message) as a
+// DataView — both strings taken as UTF-8, exactly like the server.
+function casinoHmac(serverSeed, message) {
+  var encoder = new TextEncoder();
+  return crypto.subtle.importKey("raw", encoder.encode(serverSeed), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+    .then(function (key) { return crypto.subtle.sign("HMAC", key, encoder.encode(message)); })
+    .then(function (signature) { return new DataView(signature); });
+}
+
+function casinoSha256Hex(text) {
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(casinoHex);
+}
+
 // Roulette: betting board, wheel animation and the in-browser spin
 // verifier. The server decides every spin; the wheel only shows it.
 (function () {
@@ -708,15 +736,8 @@ function mskTimeLabel(ms) {
     return RED.indexOf(number) >= 0 ? "red" : "black";
   }
 
-  function groupThousands(n) {
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  }
-
-  function randomClientSeed() {
-    var bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
-  }
+  var groupThousands = casinoGroupThousands;
+  var randomClientSeed = casinoRandomClientSeed;
 
   // --- wheel ---
 
@@ -942,29 +963,19 @@ function mskTimeLabel(ms) {
     customClientSeed = false;
   });
 
-  function hex(buffer) {
-    return Array.prototype.map.call(new Uint8Array(buffer), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
-  }
-
   function computeSpin(serverSeed, clientSeed) {
-    var encoder = new TextEncoder();
-    return crypto.subtle.importKey("raw", encoder.encode(serverSeed), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
-      .then(function (key) {
-        function round(r) {
-          var message = r === 0 ? clientSeed : clientSeed + ":" + r;
-          return crypto.subtle.sign("HMAC", key, encoder.encode(message)).then(function (signature) {
-            var view = new DataView(signature);
-            for (var offset = 0; offset + 4 <= view.byteLength; offset += 4) {
-              var value = view.getUint32(offset);
-              if (value < ACCEPT_BELOW) {
-                return value % POCKETS;
-              }
-            }
-            return round(r + 1);
-          });
+    function round(r) {
+      return casinoHmac(serverSeed, r === 0 ? clientSeed : clientSeed + ":" + r).then(function (view) {
+        for (var offset = 0; offset + 4 <= view.byteLength; offset += 4) {
+          var value = view.getUint32(offset);
+          if (value < ACCEPT_BELOW) {
+            return value % POCKETS;
+          }
         }
-        return round(0);
+        return round(r + 1);
       });
+    }
+    return round(0);
   }
 
   var verifyInputs = {
@@ -987,7 +998,7 @@ function mskTimeLabel(ms) {
     var expectedNumber = verifyInputs.number.value === "" ? null : parseInt(verifyInputs.number.value, 10);
 
     Promise.all([
-      crypto.subtle.digest("SHA-256", new TextEncoder().encode(serverSeed)).then(hex),
+      casinoSha256Hex(serverSeed),
       computeSpin(serverSeed, clientSeed)
     ]).then(function (results) {
       var hashOk = results[0] === expectedHash;
@@ -1022,4 +1033,260 @@ function mskTimeLabel(ms) {
 
   buildWheel();
   renderBets();
+})();
+
+// Slots: three reels through a 3×3 window. The server decides the stops;
+// the reels only roll to them.
+(function () {
+  var root = document.querySelector("[data-slots]");
+  if (!root) {
+    return;
+  }
+
+  var STRIPS = JSON.parse(root.getAttribute("data-strips"));
+  var LINES = JSON.parse(root.getAttribute("data-lines"));
+  var REEL = 32;
+  var COPIES = 8;
+  var LINE_COUNT = 5;
+  var DURATIONS = [1600, 2100, 2600];
+
+  var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
+  var seedHash = root.getAttribute("data-seed-hash");
+  var positions = [REEL, REEL, REEL]; // top-row index into each repeated strip
+  var spinning = false;
+  var customClientSeed = false;
+
+  var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
+  var lineBetInput = root.querySelector('input[name="lineBet"]');
+  var clientSeedInput = root.querySelector('input[name="clientSeed"]');
+  var spinButton = root.querySelector('[data-action="spin"]');
+  var strips = root.querySelectorAll(".slots-strip");
+
+  // Each reel is its strip repeated COPIES times, so it can roll several
+  // turns forward and then quietly jump back to the same symbol in the
+  // second copy.
+  strips.forEach(function (strip, reel) {
+    for (var copy = 0; copy < COPIES; copy++) {
+      STRIPS[reel].forEach(function (emoji) {
+        var cell = document.createElement("div");
+        cell.className = "slots-cell";
+        cell.textContent = emoji;
+        strip.appendChild(cell);
+      });
+    }
+  });
+
+  function cellHeight() {
+    return strips[0].firstChild.offsetHeight;
+  }
+
+  function place(reel, index, duration) {
+    positions[reel] = index;
+    strips[reel].style.transitionDuration = duration + "ms";
+    strips[reel].style.transform = "translateY(" + (-index * cellHeight()) + "px)";
+  }
+
+  function lineBet() {
+    var value = parseInt(lineBetInput.value, 10);
+    return value >= 1 ? value : 0;
+  }
+
+  function renderStake() {
+    field("stake").textContent = casinoGroupThousands(lineBet() * LINE_COUNT);
+    spinButton.disabled = spinning || lineBet() === 0;
+  }
+
+  function clearHits() {
+    root.querySelectorAll(".slots-hit").forEach(function (cell) { cell.classList.remove("slots-hit"); });
+  }
+
+  function showHits(wins) {
+    wins.forEach(function (win) {
+      LINES[win.line].forEach(function (row, reel) {
+        strips[reel].children[positions[reel] + row].classList.add("slots-hit");
+      });
+    });
+  }
+
+  function rollTo(stops, done) {
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var longest = 0;
+    stops.forEach(function (stop, reel) {
+      // Start from the second copy, roll 3 + reel full turns, land on stop.
+      place(reel, positions[reel] % REEL + REEL, 0);
+      strips[reel].getBoundingClientRect(); // apply the jump before the roll starts
+      var duration = reduceMotion ? 200 : DURATIONS[reel];
+      place(reel, REEL + REEL * (3 + reel) + stop, duration);
+      longest = Math.max(longest, duration);
+    });
+
+    setTimeout(function () {
+      stops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
+      done();
+    }, longest + 50);
+  }
+
+  function spinRow(spin) {
+    var row = document.createElement("tr");
+    row.setAttribute("data-spin-id", spin.id);
+    row.setAttribute("data-server-seed", spin.serverSeed);
+    row.setAttribute("data-server-seed-hash", spin.serverSeedHash);
+    row.setAttribute("data-client-seed", spin.clientSeed);
+    row.setAttribute("data-stops", spin.stops.join(","));
+
+    var cell = function (className) {
+      var td = document.createElement("td");
+      if (className) {
+        td.className = className;
+      }
+      row.appendChild(td);
+      return td;
+    };
+
+    cell().textContent = spin.date;
+    var mini = cell("slots-mini");
+    spin.window.forEach(function (line, i) {
+      if (i > 0) {
+        mini.appendChild(document.createElement("br"));
+      }
+      mini.appendChild(document.createTextNode(line));
+    });
+    cell().textContent = spin.stake;
+    cell().textContent = spin.payout;
+    cell(spin.isWin ? "casino-credit" : "casino-debit").textContent = spin.net;
+    var verify = document.createElement("button");
+    verify.type = "button";
+    verify.className = "link slots-verify-spin";
+    verify.textContent = "проверить";
+    cell().appendChild(verify);
+
+    return row;
+  }
+
+  lineBetInput.addEventListener("input", renderStake);
+
+  spinButton.addEventListener("click", function () {
+    var bet = lineBet();
+    if (spinning || bet === 0) {
+      return;
+    }
+    if (bet * LINE_COUNT > balance) {
+      showErrorPopup("Не хватает денег на балансе");
+      return;
+    }
+
+    spinning = true;
+    renderStake();
+    clearHits();
+    field("result").textContent = "";
+
+    fetch(root.getAttribute("data-spin-url"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seedHash: seedHash, clientSeed: clientSeedInput.value, lineBet: bet })
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (json.nextSeedHash) {
+          seedHash = json.nextSeedHash;
+          field("seedHash").textContent = seedHash;
+        }
+        if (json.error) {
+          throw new Error(json.error);
+        }
+
+        rollTo(json.spin.stops, function () {
+          showHits(json.spin.wins);
+          var result = field("result");
+          result.textContent = json.spin.wins.length ? json.spin.net + "💵" : "мимо";
+          result.className = "slots-result " + (json.spin.isWin ? "casino-credit" : "casino-debit");
+          balance = json.balanceRaw;
+          field("balance").textContent = json.balance;
+          field("history").insertBefore(spinRow(json.spin), field("history").firstChild);
+          root.querySelector(".roulette-history-empty").hidden = true;
+          if (!customClientSeed) {
+            clientSeedInput.value = casinoRandomClientSeed();
+          }
+          spinning = false;
+          renderStake();
+        });
+      })
+      .catch(function (error) {
+        spinning = false;
+        renderStake();
+        showErrorPopup(error && error.message ? error.message : "Не удалось сыграть спин");
+      });
+  });
+
+  clientSeedInput.value = casinoRandomClientSeed();
+  clientSeedInput.addEventListener("input", function () {
+    customClientSeed = true;
+  });
+  root.querySelector('[data-action="new-client-seed"]').addEventListener("click", function () {
+    clientSeedInput.value = casinoRandomClientSeed();
+    customClientSeed = false;
+  });
+
+  function computeStops(serverSeed, clientSeed) {
+    return casinoHmac(serverSeed, clientSeed).then(function (view) {
+      return [0, 1, 2].map(function (reel) { return view.getUint32(reel * 4) % REEL; });
+    });
+  }
+
+  var verifyInputs = {
+    serverSeed: root.querySelector('input[name="verifyServerSeed"]'),
+    serverSeedHash: root.querySelector('input[name="verifyServerSeedHash"]'),
+    clientSeed: root.querySelector('input[name="verifyClientSeed"]'),
+    stops: root.querySelector('input[name="verifyStops"]')
+  };
+
+  function verify() {
+    var out = field("verifyResult");
+    if (!window.crypto || !crypto.subtle) {
+      out.textContent = "Проверка в браузере работает только по https";
+      return;
+    }
+
+    var expectedHash = verifyInputs.serverSeedHash.value.trim().toLowerCase();
+    var expectedStops = verifyInputs.stops.value.replace(/\s/g, "");
+
+    Promise.all([
+      casinoSha256Hex(verifyInputs.serverSeed.value),
+      computeStops(verifyInputs.serverSeed.value, verifyInputs.clientSeed.value)
+    ]).then(function (results) {
+      var hashOk = results[0] === expectedHash;
+      var stops = results[1].join(",");
+      var stopsOk = expectedStops === "" || stops === expectedStops;
+      out.textContent =
+        (hashOk ? "✅ хеш совпал" : "❌ хеш не совпал: " + results[0]) +
+        " · барабаны " + stops +
+        (expectedStops === "" ? "" : (stopsOk ? " ✅" : " ❌ записано " + expectedStops));
+      out.className = "roulette-verify-result " + (hashOk && stopsOk ? "casino-credit" : "casino-debit");
+    });
+  }
+
+  root.querySelector('[data-action="verify"]').addEventListener("click", verify);
+
+  field("history").addEventListener("click", function (event) {
+    var button = event.target.closest(".slots-verify-spin");
+    if (!button) {
+      return;
+    }
+    var row = button.closest("tr");
+    verifyInputs.serverSeed.value = row.getAttribute("data-server-seed");
+    verifyInputs.serverSeedHash.value = row.getAttribute("data-server-seed-hash");
+    verifyInputs.clientSeed.value = row.getAttribute("data-client-seed");
+    verifyInputs.stops.value = row.getAttribute("data-stops");
+    var details = root.querySelector(".roulette-fairness");
+    details.open = true;
+    details.scrollIntoView({ behavior: "smooth", block: "start" });
+    verify();
+  });
+
+  // Start on the latest spin's stops, so the window matches the history.
+  var latest = field("history").querySelector("tr");
+  var initialStops = latest ? latest.getAttribute("data-stops").split(",").map(Number) : [0, 0, 0];
+  initialStops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
+  renderStake();
 })();
