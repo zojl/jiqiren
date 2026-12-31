@@ -99,3 +99,34 @@ func TestCryptoTemplatesAndLabels(t *testing.T) {
 		t.Fatal("error texts")
 	}
 }
+
+func TestBuildCryptoChart(t *testing.T) {
+	to := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	from := to.Add(-24 * time.Hour)
+	history := []coinbase.Candle{
+		{Time: from.Add(-time.Hour), Close: 1}, // before the range
+		{Time: from, Close: 49000},
+		{Time: to.Add(-time.Hour), Close: 49700.5},
+		{Time: to.Add(time.Minute), Close: 2}, // after it
+	}
+	trades := []model.CasinoCryptoTrade{
+		{Side: repository.CryptoBuy, Price: "49100.25", Units: 200217, Money: 10000, Created: from.Add(time.Hour)},
+		{Side: repository.CryptoSell, Price: "49650", Units: 100000, Money: 4940, Created: to.Add(-30 * time.Minute)},
+		{Side: repository.CryptoBuy, Price: "48000", Units: 1, Money: 1, Created: from.Add(-time.Minute)},
+	}
+
+	chart := buildCryptoChart(history, trades, from, to)
+	if (len(chart.Points) != 2 || chart.Points[0].Price != 49000 || chart.Points[1].At != to.Add(-time.Hour).UnixMilli()) {
+		t.Fatalf("points = %+v", chart.Points)
+	}
+	if (len(chart.Trades) != 2 || !chart.Trades[0].IsBuy || chart.Trades[0].Price != 49100.25 || chart.Trades[0].Coins != "0.00200217" || chart.Trades[1].IsBuy || chart.Trades[1].Money != "4 940") {
+		t.Fatalf("trades = %+v", chart.Trades)
+	}
+	if (chart.From != from.UnixMilli() || chart.To != to.UnixMilli()) {
+		t.Fatal("range")
+	}
+
+	if (len(cryptoChartRanges) != 3 || cryptoChartRanges["week"].granularity != 3600) {
+		t.Fatal("chart ranges")
+	}
+}

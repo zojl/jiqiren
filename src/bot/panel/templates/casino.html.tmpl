@@ -410,7 +410,8 @@ def ticket(s, c, i=0):  # i — билет в покупке
       <dl class="budget">
         <div class="budget-row"><dt>курс</dt><dd data-field="usd">{{if .Available}}{{.USD}}{{else}}недоступен{{end}}</dd></div>
         <div class="budget-row"><dt>1 {{.Symbol}}</dt><dd><span data-field="perCoin">{{if .Available}}{{.PerCoin}}{{else}}—{{end}}</span>💵</dd></div>
-        <div class="budget-row"><dt>у вас</dt><dd><span data-field="held">{{.Held}}</span> {{.Symbol}} ≈ <span data-field="value">{{if .Available}}{{.Value}}{{else}}—{{end}}</span>💵</dd></div>
+        <div class="budget-row"><dt>у вас</dt><dd><span data-field="held">{{.Held}}</span> {{.Symbol}}</dd></div>
+        <div class="budget-row"><dt>стоимость</dt><dd>≈ <span data-field="value">{{if .Available}}{{.Value}}{{else}}—{{end}}</span>💵</dd></div>
       </dl>
       <div class="roulette-actions">
         <label class="hint">купить на <input type="number" name="money" min="1" step="1" value="100" inputmode="numeric"></label>
@@ -425,7 +426,20 @@ def ticket(s, c, i=0):  # i — билет в покупке
   {{end}}
   </div>
 
-  <p class="hint">1💵 = 1 цент. Курс Coinbase берётся в момент сделки, комиссия обмена — 1% в каждую сторону.</p>
+  <p class="hint">1💵 = 1 цент. Курс Coinbase берётся в момент сделки, комиссия обмена — 0,5% в каждую сторону.</p>
+
+  <section class="crypto-chart-block" data-chart-url="/panel/casino/crypto/chart">
+    <div class="crypto-chart-controls">
+      <span class="lottery-counts" role="group" aria-label="монета">{{range $i, $c := .Coins}}<button type="button" class="btn lottery-count{{if eq $i 0}} selected{{end}}" data-chart-symbol="{{$c.Symbol}}">{{$c.Symbol}}</button>{{end}}</span>
+      <span class="lottery-counts" role="group" aria-label="период"><button type="button" class="btn lottery-count selected" data-chart-range="day">сутки</button><button type="button" class="btn lottery-count" data-chart-range="week">неделя</button><button type="button" class="btn lottery-count" data-chart-range="month">месяц</button></span>
+      <span class="hint" data-field="chartChange"></span>
+    </div>
+    <div class="budget-chart-canvas">
+      <svg class="budget-chart-svg" viewBox="0 0 760 280" preserveAspectRatio="none"><text x="380" y="140" text-anchor="middle" fill="currentColor" opacity="0.6">загрузка…</text></svg>
+      <div class="budget-chart-tooltip" hidden></div>
+    </div>
+    <p class="hint">▲ ваши покупки, ▼ продажи.</p>
+  </section>
 
   <h2>последние сделки</h2>
   <div class="table-scroll">

@@ -6,7 +6,9 @@ import (
 	"math/big"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"jiqiren/bot/casino"
 	"jiqiren/bot/database/model"
@@ -17,8 +19,20 @@ import (
 
 const cryptoHistorySize = 20
 
-// spotPrice is the price source, swappable in tests.
+// spotPrice and candles are the price sources, swappable in tests.
 var spotPrice = coinbase.SpotPrice
+var candles = coinbase.Candles
+
+// cryptoChartRanges: what the chart can show, and in which candles —
+// each a few hundred points at most.
+var cryptoChartRanges = map[string]struct {
+	granularity int
+	span time.Duration
+}{
+	"day": {300, 24 * time.Hour},
+	"week": {3600, 7 * 24 * time.Hour},
+	"month": {21600, 30 * 24 * time.Hour},
+}
 
 type cryptoCoinView struct {
 	Symbol string `json:"symbol"`
@@ -266,4 +280,85 @@ func CryptoTrade(w http.ResponseWriter, r *http.Request) {
 		HeldUnits: result.Units,
 		Replayed: result.Replayed,
 	})
+}
+
+type cryptoChartPoint struct {
+	At int64 `json:"t"`
+	Price float64 `json:"price"`
+}
+
+type cryptoChartTrade struct {
+	At int64 `json:"t"`
+	IsBuy bool `json:"isBuy"`
+	Price float64 `json:"price"`
+	Coins string `json:"coins"`
+	Money string `json:"money"`
+}
+
+type cryptoChartResponse struct {
+	Error string `json:"error,omitempty"`
+	From int64 `json:"from"`
+	To int64 `json:"to"`
+	Points []cryptoChartPoint `json:"points"`
+	Trades []cryptoChartTrade `json:"trades"`
+}
+
+// buildCryptoChart keeps the candles and the player's trades within
+// [from, to], times in milliseconds for the page.
+func buildCryptoChart(history []coinbase.Candle, trades []model.CasinoCryptoTrade, from time.Time, to time.Time) cryptoChartResponse {
+	chart := cryptoChartResponse{From: from.UnixMilli(), To: to.UnixMilli(), Points: []cryptoChartPoint{}, Trades: []cryptoChartTrade{}}
+	for _, candle := range history {
+		if (!candle.Time.Before(from) && !candle.Time.After(to)) {
+			chart.Points = append(chart.Points, cryptoChartPoint{At: candle.Time.UnixMilli(), Price: candle.Close})
+		}
+	}
+	for _, trade := range trades {
+		price, err := strconv.ParseFloat(trade.Price, 64)
+		if (err != nil || trade.Created.Before(from) || trade.Created.After(to)) {
+			continue
+		}
+		chart.Trades = append(chart.Trades, cryptoChartTrade{
+			At: trade.Created.UnixMilli(),
+			IsBuy: trade.Side == repository.CryptoBuy,
+			Price: price,
+			Coins: casino.FormatCoins(trade.Units),
+			Money: groupThousands(uint64(trade.Money)),
+		})
+	}
+
+	return chart
+}
+
+// CryptoChart: a coin's price history over a range, with the viewer's own
+// trades of it marked — JSON for the page's chart.
+func CryptoChart(w http.ResponseWriter, r *http.Request) {
+	user := requireCasino(w, r)
+	if (user == nil) {
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	symbol := r.URL.Query().Get("symbol")
+	window, known := cryptoChartRanges[r.URL.Query().Get("range")]
+	if (!casino.IsCryptoSymbol(symbol) || !known) {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(cryptoChartResponse{Error: "некорректный запрос"})
+		return
+	}
+
+	history, err := candles(symbol, window.granularity)
+	if (err != nil) {
+		json.NewEncoder(w).Encode(cryptoChartResponse{Error: "история курса сейчас недоступна"})
+		return
+	}
+
+	to := time.Now()
+	from := to.Add(-window.span)
+	trades, err := repository.FindCryptoTradesSince(user.Id, symbol, from)
+	if (err != nil) {
+		json.NewEncoder(w).Encode(cryptoChartResponse{Error: "не удалось загрузить сделки"})
+		return
+	}
+
+	json.NewEncoder(w).Encode(buildCryptoChart(history, trades, from, to))
 }

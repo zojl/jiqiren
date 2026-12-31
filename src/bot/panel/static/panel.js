@@ -2213,6 +2213,7 @@ function casinoSha256Hex(text) {
         root.querySelector(".roulette-history-empty").hidden = true;
         block.querySelector('input[name="amount"]').value = "";
         refreshPrices();
+        document.dispatchEvent(new CustomEvent("casino-crypto-trade", { detail: json.trade.symbol }));
       })
       .catch(function (error) {
         showErrorPopup(error && error.message ? error.message : "Не удалось провести сделку");
@@ -2258,4 +2259,257 @@ function casinoSha256Hex(text) {
       refreshPrices();
     }
   }, 15000);
+})();
+
+// Crypto price chart: a coin's closing prices over a day, week or month,
+// with the viewer's own trades marked (▲ buy, ▼ sell).
+(function () {
+  var block = document.querySelector(".crypto-chart-block");
+  if (!block) {
+    return;
+  }
+
+  var svg = block.querySelector(".budget-chart-svg");
+  var tooltip = block.querySelector(".budget-chart-tooltip");
+  var canvas = block.querySelector(".budget-chart-canvas");
+  var changeField = block.querySelector('[data-field="chartChange"]');
+
+  var themeStyle = getComputedStyle(document.documentElement);
+  var themeBg = (themeStyle.getPropertyValue("--bg") || "#0a0d0a").trim();
+  var themeAccent = (themeStyle.getPropertyValue("--accent") || "#39ff8f").trim();
+  var themeSuccess = (themeStyle.getPropertyValue("--success") || "#39ff8f").trim();
+  var themeDanger = (themeStyle.getPropertyValue("--danger") || "#ff5f5f").trim();
+  var themeWarn = (themeStyle.getPropertyValue("--warn") || "#e8c547").trim();
+
+  var width = 760;
+  var height = 280;
+  var padding = { top: 12, right: 12, bottom: 28, left: 72 };
+  var plotWidth = width - padding.left - padding.right;
+  var plotHeight = height - padding.bottom - padding.top;
+  var mskOffsetMs = 3 * 60 * 60 * 1000;
+
+  var symbol = block.querySelector("[data-chart-symbol]").getAttribute("data-chart-symbol");
+  var range = "day";
+  var chart = null;
+  var scaleX = null;
+  var scaleY = null;
+  var loading = 0;
+
+  function message(text, color) {
+    svg.innerHTML = '<text x="' + (width / 2) + '" y="' + (height / 2) + '" text-anchor="middle" fill="' + color + '" opacity="0.8">' + text + "</text>";
+    changeField.textContent = "";
+  }
+
+  function mskDate(ms) {
+    return new Date(ms + mskOffsetMs);
+  }
+
+  function timeLabel(ms) {
+    var d = mskDate(ms);
+    if (range === "day") {
+      return pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
+    }
+    return pad2(d.getUTCDate()) + "." + pad2(d.getUTCMonth() + 1);
+  }
+
+  function fullTimeLabel(ms) {
+    var d = mskDate(ms);
+    return pad2(d.getUTCDate()) + "." + pad2(d.getUTCMonth() + 1) + " " + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
+  }
+
+  // usd: "$49 696.04", or four decimals for coins under $100.
+  function usd(price) {
+    var decimals = price >= 100 ? 2 : 4;
+    var parts = price.toFixed(decimals).split(".");
+    return "$" + casinoGroupThousands(parts[0]) + "." + parts[1];
+  }
+
+  function usdAxis(price) {
+    if (price >= 1000) {
+      return "$" + casinoGroupThousands(Math.round(price));
+    }
+    return "$" + price.toFixed(price >= 100 ? 1 : 3);
+  }
+
+  function triangle(x, y, up, color) {
+    var s = 6;
+    var points = up
+      ? [x, y - s, x - s, y + s, x + s, y + s]
+      : [x, y + s, x - s, y - s, x + s, y - s];
+    return '<polygon points="' + points.join(",") + '" fill="' + color + '" stroke="' + themeBg + '" stroke-width="1" />';
+  }
+
+  function render() {
+    var points = chart.points;
+    if (points.length < 2) {
+      message("нет данных за этот период", "currentColor");
+      return;
+    }
+
+    var prices = points.map(function (point) { return point.price; });
+    chart.trades.forEach(function (trade) { prices.push(trade.price); });
+    var minValue = Math.min.apply(null, prices);
+    var maxValue = Math.max.apply(null, prices);
+    var margin = (maxValue - minValue) * 0.08 || maxValue * 0.01;
+    minValue -= margin;
+    maxValue += margin;
+
+    var from = points[0].t;
+    var to = points[points.length - 1].t;
+    scaleX = function (t) { return padding.left + (t - from) / (to - from) * plotWidth; };
+    scaleY = function (value) { return height - padding.bottom - (value - minValue) / (maxValue - minValue) * plotHeight; };
+
+    var parts = [];
+    parts.push('<line x1="' + padding.left + '" y1="' + (height - padding.bottom) + '" x2="' + (width - padding.right) + '" y2="' + (height - padding.bottom) + '" stroke="currentColor" opacity="0.3" />');
+    for (var i = 0; i <= 4; i++) {
+      var value = minValue + (maxValue - minValue) * i / 4;
+      var yy = scaleY(value);
+      parts.push('<line x1="' + padding.left + '" y1="' + yy + '" x2="' + (width - padding.right) + '" y2="' + yy + '" stroke="currentColor" opacity="0.2" stroke-dasharray="2,3" />');
+      parts.push('<text x="' + (padding.left - 8) + '" y="' + yy + '" text-anchor="end" dominant-baseline="middle" font-size="11" fill="currentColor" opacity="0.6">' + usdAxis(value) + "</text>");
+    }
+    for (var j = 0; j <= 6; j++) {
+      var t = from + (to - from) * j / 6;
+      var anchor = j === 0 ? "start" : (j === 6 ? "end" : "middle");
+      parts.push('<text x="' + scaleX(t) + '" y="' + (height - padding.bottom + 16) + '" text-anchor="' + anchor + '" font-size="11" fill="currentColor" opacity="0.6">' + timeLabel(t) + "</text>");
+    }
+
+    var first = points[0].price;
+    var last = points[points.length - 1].price;
+    var lineColor = last >= first ? themeSuccess : themeDanger;
+    parts.push('<polyline points="' + points.map(function (point) { return scaleX(point.t) + "," + scaleY(point.price); }).join(" ") + '" fill="none" stroke="' + lineColor + '" stroke-width="2" />');
+
+    chart.trades.forEach(function (trade) {
+      if (trade.t >= from && trade.t <= to) {
+        parts.push(triangle(scaleX(trade.t), scaleY(trade.price), trade.isBuy, trade.isBuy ? themeAccent : themeWarn));
+      }
+    });
+
+    parts.push('<g class="hover-guide" style="display:none"><line class="hover-line" x1="0" y1="' + padding.top + '" x2="0" y2="' + (height - padding.bottom) + '" stroke="currentColor" opacity="0.5" stroke-dasharray="3,3" />' +
+      '<circle class="hover-dot" r="4" fill="' + lineColor + '" stroke="' + themeBg + '" stroke-width="1.5" /></g>');
+    parts.push('<rect class="hover-capture" x="' + padding.left + '" y="' + padding.top + '" width="' + plotWidth + '" height="' + plotHeight + '" fill="transparent" />');
+    svg.innerHTML = parts.join("");
+
+    var change = (last - first) / first * 100;
+    changeField.textContent = usd(last) + " · " + (change >= 0 ? "+" : "−") + Math.abs(change).toFixed(2) + "% за " + { day: "сутки", week: "неделю", month: "месяц" }[range];
+    changeField.className = "hint " + (change >= 0 ? "casino-credit" : "casino-debit");
+
+    var capture = svg.querySelector(".hover-capture");
+    capture.addEventListener("mousemove", function (event) { onHover(event, from, to); });
+    capture.addEventListener("mouseleave", onLeave);
+  }
+
+  function onHover(event, from, to) {
+    var svgPoint = svg.createSVGPoint();
+    svgPoint.x = event.clientX;
+    svgPoint.y = event.clientY;
+    var ctm = svg.getScreenCTM();
+    if (!ctm) {
+      return;
+    }
+    var local = svgPoint.matrixTransform(ctm.inverse());
+    var targetT = from + (local.x - padding.left) / plotWidth * (to - from);
+
+    var nearest = chart.points[0];
+    chart.points.forEach(function (point) {
+      if (Math.abs(point.t - targetT) < Math.abs(nearest.t - targetT)) {
+        nearest = point;
+      }
+    });
+
+    var guide = svg.querySelector(".hover-guide");
+    guide.style.display = "";
+    guide.querySelector(".hover-line").setAttribute("x1", scaleX(nearest.t));
+    guide.querySelector(".hover-line").setAttribute("x2", scaleX(nearest.t));
+    guide.querySelector(".hover-dot").setAttribute("cx", scaleX(nearest.t));
+    guide.querySelector(".hover-dot").setAttribute("cy", scaleY(nearest.price));
+
+    // A trade within a few pixels of the cursor shows in the tooltip too.
+    var pixel = (to - from) / plotWidth;
+    var near = chart.trades.filter(function (trade) { return Math.abs(trade.t - targetT) <= 8 * pixel; });
+
+    tooltip.textContent = "";
+    var head = document.createElement("div");
+    head.className = "budget-chart-tooltip-time";
+    head.textContent = fullTimeLabel(nearest.t) + " МСК";
+    tooltip.appendChild(head);
+    var row = document.createElement("div");
+    row.className = "budget-chart-tooltip-row";
+    row.textContent = usd(nearest.price);
+    tooltip.appendChild(row);
+    near.forEach(function (trade) {
+      var line = document.createElement("div");
+      line.className = "budget-chart-tooltip-row";
+      line.textContent = (trade.isBuy ? "▲ купили " : "▼ продали ") + trade.coins + " " + symbol + " за " + trade.money + "💵";
+      tooltip.appendChild(line);
+    });
+    tooltip.hidden = false;
+
+    var canvasRect = canvas.getBoundingClientRect();
+    var left = event.clientX - canvasRect.left + 12;
+    if (left + tooltip.offsetWidth > canvasRect.width) {
+      left = event.clientX - canvasRect.left - tooltip.offsetWidth - 12;
+    }
+    tooltip.style.left = left + "px";
+    tooltip.style.top = (event.clientY - canvasRect.top - 10) + "px";
+  }
+
+  function onLeave() {
+    var guide = svg.querySelector(".hover-guide");
+    if (guide) {
+      guide.style.display = "none";
+    }
+    tooltip.hidden = true;
+  }
+
+  function load() {
+    var request = ++loading;
+    fetch(block.getAttribute("data-chart-url") + "?symbol=" + encodeURIComponent(symbol) + "&range=" + range, { credentials: "same-origin" })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (request !== loading) {
+          return; // a newer choice is already loading
+        }
+        if (json.error) {
+          message(json.error, themeDanger);
+          return;
+        }
+        chart = json;
+        render();
+      })
+      .catch(function () {
+        if (request === loading) {
+          message("не удалось загрузить график", themeDanger);
+        }
+      });
+  }
+
+  function choose(attribute, value) {
+    block.querySelectorAll("[" + attribute + "]").forEach(function (button) {
+      button.classList.toggle("selected", button.getAttribute(attribute) === value);
+    });
+  }
+
+  block.querySelectorAll("[data-chart-symbol]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      symbol = button.getAttribute("data-chart-symbol");
+      choose("data-chart-symbol", symbol);
+      load();
+    });
+  });
+  block.querySelectorAll("[data-chart-range]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      range = button.getAttribute("data-chart-range");
+      choose("data-chart-range", range);
+      load();
+    });
+  });
+
+  // A trade of the charted coin shows up on the chart right away.
+  document.addEventListener("casino-crypto-trade", function (event) {
+    if (event.detail === symbol) {
+      load();
+    }
+  });
+
+  load();
 })();

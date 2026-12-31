@@ -27,16 +27,16 @@ func TestParseUSDPrice(t *testing.T) {
 }
 
 func TestCoinsForMoney(t *testing.T) {
-	// $49 696.04 per BTC: 10 000 money = $100, minus 1% = $99 →
-	// 99 / 49696.04 BTC = 0.00199211… → 199 211 units, rounded down.
+	// $49 696.04 per BTC: 10 000 money = $100, minus 0.5% = $99.50 →
+	// 99.5 / 49696.04 BTC = 0.00200217… → 200 217 units, rounded down.
 	units, err := CoinsForMoney(10000, mustPrice(t, "49696.04"))
-	if (err != nil || units != 199211) {
+	if (err != nil || units != 200217) {
 		t.Fatalf("units = %d, err = %v", units, err)
 	}
 
-	// TON at $0.6775: 100 money = $1 → $0.99 → 1.46125461… TON.
+	// TON at $0.6775: 100 money = $1 → $0.995 → 1.46863468… TON.
 	units, err = CoinsForMoney(100, mustPrice(t, "0.6775"))
-	if (err != nil || units != 146125461) {
+	if (err != nil || units != 146863468) {
 		t.Fatalf("TON units = %d, err = %v", units, err)
 	}
 
@@ -50,9 +50,9 @@ func TestCoinsForMoney(t *testing.T) {
 }
 
 func TestMoneyForCoins(t *testing.T) {
-	// 0.002 BTC at $49 696.04 = $99.39208, minus 1% = $98.3981592 → 9839 money.
+	// 0.002 BTC at $49 696.04 = $99.39208, minus 0.5% = $98.8951196 → 9889 money.
 	money, err := MoneyForCoins(200000, mustPrice(t, "49696.04"))
-	if (err != nil || money != 9839) {
+	if (err != nil || money != 9889) {
 		t.Fatalf("money = %d, err = %v", money, err)
 	}
 	if _, err := MoneyForCoins(1, mustPrice(t, "0.6775")); (err != ErrTooSmallTrade) {
@@ -64,7 +64,7 @@ func TestMoneyForCoins(t *testing.T) {
 }
 
 // Buying and selling straight back at the same price can never make
-// money: the player gets back at most 98.01% (two fees), rounding only
+// money: the player gets back at most 99.0025% (two fees), rounding only
 // ever takes a bit more.
 func TestRoundTripNeverGains(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
@@ -80,7 +80,7 @@ func TestRoundTripNeverGains(t *testing.T) {
 			if (err != nil) {
 				continue
 			}
-			if (back*10000 > money*9801) {
+			if (back*1000000 > money*990025) {
 				t.Fatalf("%s: %d money → %d units → %d money back", text, money, units, back)
 			}
 		}

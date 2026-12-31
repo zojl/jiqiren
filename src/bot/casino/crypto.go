@@ -7,9 +7,9 @@ import (
 )
 
 // Crypto desk: players swap casino money for coins and back at the live
-// market price, 1 money = 1 US cent. Every swap keeps a 1% fee — it's what
-// the desk earns, and it covers the few seconds a cached price may lag the
-// market, so nobody can profit from trading on a stale price.
+// market price, 1 money = 1 US cent. Every swap keeps a 0.5% fee — it's
+// what the desk earns, and it covers the few seconds a cached price may lag
+// the market, so nobody can profit from trading on a stale price.
 //
 // Money is in whole units (cents), coins in CoinUnit-ths (like satoshi),
 // both integers; prices are exact rationals parsed from the price feed.
@@ -44,8 +44,8 @@ func IsCryptoSymbol(symbol string) bool {
 const CoinUnit = 100_000_000
 const coinDecimals = 8
 
-// The fee, as kept/100: 99 of every 100 go through.
-const cryptoKeptPercent = 99
+// The fee, as kept per mille: 995 of every 1000 go through (0.5%).
+const cryptoKeptPerMille = 995
 
 // maxCryptoMoney keeps every intermediate value comfortably in int64.
 const maxCryptoMoney = int64(1_000_000_000_000_000)
@@ -80,7 +80,7 @@ func CoinsForMoney(money int64, usdPrice *big.Rat) (int64, error) {
 		return 0, ErrBadCryptoAmount
 	}
 
-	kept := new(big.Rat).Mul(big.NewRat(money, 1), big.NewRat(cryptoKeptPercent, 100))
+	kept := new(big.Rat).Mul(big.NewRat(money, 1), big.NewRat(cryptoKeptPerMille, 1000))
 	units := floorRat(new(big.Rat).Quo(kept, centsPerUnit(usdPrice)))
 	if (units < 1) {
 		return 0, ErrTooSmallTrade
@@ -97,7 +97,7 @@ func MoneyForCoins(units int64, usdPrice *big.Rat) (int64, error) {
 	}
 
 	value := new(big.Rat).Mul(big.NewRat(units, 1), centsPerUnit(usdPrice))
-	value.Mul(value, big.NewRat(cryptoKeptPercent, 100))
+	value.Mul(value, big.NewRat(cryptoKeptPerMille, 1000))
 	money := floorRat(value)
 	if (money < 1) {
 		return 0, ErrTooSmallTrade

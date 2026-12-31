@@ -1068,16 +1068,19 @@ func TestCryptoBuyAndSell(t *testing.T) {
 	if (err != nil) {
 		t.Fatal(err)
 	}
-	if (bought.Trade.Units != 199211 || bought.Units != 199211 || bought.Balance != 10000) {
+	if (bought.Trade.Units != 200217 || bought.Units != 200217 || bought.Balance != 10000) {
 		t.Fatalf("bought = %+v", bought)
 	}
 
 	// The price went up 10%: selling it all now gains, minus the fee.
-	sold, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "BTC", 199211, usd(t, "54665.64"), "54665.64")
+	sold, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "BTC", 200217, usd(t, "54665.64"), "54665.64")
 	if (err != nil) {
 		t.Fatal(err)
 	}
-	want, _ := casino.MoneyForCoins(199211, usd(t, "54665.64"))
+	want, _ := casino.MoneyForCoins(200217, usd(t, "54665.64"))
+	if (want != 10890) {
+		t.Fatalf("selling at +10%% gives %d, want 10 890", want)
+	}
 	if (sold.Trade.Money != want || sold.Units != 0 || sold.Balance != 10000+want) {
 		t.Fatalf("sold = %+v, want %d money", sold, want)
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"time"
 
 	"jiqiren/bot/casino"
 	"jiqiren/bot/database"
@@ -212,4 +213,14 @@ func FindTopCryptoHolders(symbol string, limit int) ([]CasinoTopHolding, error) 
 	`, symbol, limit).Scan(&rows).Error
 
 	return rows, err
+}
+
+// FindCryptoTradesSince: the user's trades of symbol since since, oldest
+// first — for marking them on the price chart.
+func FindCryptoTradesSince(userId uint, symbol string, since time.Time) ([]model.CasinoCryptoTrade, error) {
+	db := database.GetDb()
+	trades := []model.CasinoCryptoTrade{}
+	err := db.Where("user_id = ? AND symbol = ? AND created >= ?", userId, symbol, since).Order("created, id").Find(&trades).Error
+
+	return trades, err
 }
