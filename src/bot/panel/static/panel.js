@@ -876,7 +876,6 @@ function mskTimeLabel(ms) {
     var verify = document.createElement("button");
     verify.type = "button";
     verify.className = "link roulette-verify-spin";
-    verify.title = "проверить честность спина";
     verify.textContent = "проверить";
     verifyCell.appendChild(verify);
 
@@ -889,7 +888,7 @@ function mskTimeLabel(ms) {
       return;
     }
     if (stake > balance) {
-      showErrorPopup("Недостаточно средств на балансе");
+      showErrorPopup("Не хватает денег на балансе");
       return;
     }
 
@@ -978,7 +977,7 @@ function mskTimeLabel(ms) {
   function verify() {
     var out = field("verifyResult");
     if (!window.crypto || !crypto.subtle) {
-      out.textContent = "Проверка в браузере работает только по https — воспользуйтесь кодом на Python ниже.";
+      out.textContent = "Проверка в браузере работает только по https";
       return;
     }
 
@@ -994,9 +993,9 @@ function mskTimeLabel(ms) {
       var hashOk = results[0] === expectedHash;
       var numberOk = expectedNumber === null || results[1] === expectedNumber;
       out.textContent =
-        (hashOk ? "✅ хеш сида совпадает с показанным до ставки" : "❌ хеш сида не совпадает: " + results[0]) +
-        " · выпадает " + results[1] +
-        (expectedNumber === null ? "" : (numberOk ? " ✅ совпадает" : " ❌ а записано " + expectedNumber));
+        (hashOk ? "✅ хеш совпал" : "❌ хеш не совпал: " + results[0]) +
+        " · число " + results[1] +
+        (expectedNumber === null ? "" : (numberOk ? " ✅" : " ❌ записано " + expectedNumber));
       out.className = "roulette-verify-result " + (hashOk && numberOk ? "casino-credit" : "casino-debit");
     });
   }

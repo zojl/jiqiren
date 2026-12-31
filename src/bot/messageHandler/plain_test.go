@@ -63,7 +63,7 @@ func TestMessageKindDetectors(t *testing.T) {
 
 func TestSleepReminderNote(t *testing.T) {
 	sleepAt := time.Date(2027, 1, 1, 9, 30, 0, 0, time.UTC) // 12:30 MSK
-	want := "😴 Не забудьте отправить персонажа спать: по последнему профилю он упадёт спать 01.01 в 12:30 мск и проспит следующую битву."
+	want := "😴Уснёт 01.01 в 12:30 и проспит битву — отправьте персонажа спать."
 	if got := sleepReminderNote(sleepAt); (got != want) {
 		t.Fatalf("got %q", got)
 	}

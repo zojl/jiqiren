@@ -107,7 +107,7 @@ func storeParsedProfile(parsedProfile *ProfileParseResult, senderId int, message
 		if (err != nil) {
 			log.Printf("casino top-up for user %d: %v", user.Id, err)
 		} else if (topUp > 0) {
-			response.Messages = append(response.Messages, fmt.Sprintf("🎰 Доначислено на баланс казино за битву: %d💵.", topUp))
+			response.Messages = append(response.Messages, fmt.Sprintf("🎰 +%d💵 в казино за битву", topUp))
 		}
 	}
 

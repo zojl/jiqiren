@@ -49,7 +49,7 @@ func TestBuildCasinoLedgerRows(t *testing.T) {
 
 	rows := buildCasinoLedgerRows(entries, map[uint]time.Time{reportId: battleDate})
 	want := []casinoLedgerRow{
-		{Date: "30.12.2026 18:05", Operation: "доначисление за битву 30.12.2026 (профиль до битвы)", Amount: "+501", IsCredit: true, BalanceAfter: "1\u00a0001"},
+		{Date: "30.12.2026 18:05", Operation: "битва 30.12.2026, доплата", Amount: "+501", IsCredit: true, BalanceAfter: "1\u00a0001"},
 		{Date: "30.12.2026 18:05", Operation: "битва 30.12.2026", Amount: "+500", IsCredit: true, BalanceAfter: "500"},
 		{Date: "30.12.2026 18:05", Operation: "битва", Amount: "+10", IsCredit: true, BalanceAfter: "10"},
 		{Date: "30.12.2026 18:05", Operation: "bet", Amount: "−100", IsCredit: false, BalanceAfter: "901"},
@@ -88,11 +88,11 @@ func TestCasinoTemplates(t *testing.T) {
 }
 
 func TestCasinoWelcomeBanner(t *testing.T) {
-	note := "🎁 Добро пожаловать в казино! На баланс зачислен приветственный бонус: 1\u00a0000💵."
+	note := "🎁 Приветственный бонус: +1\u00a0000💵"
 	profile := render(t, "casino_profile", casinoProfileData{Tabs: casinoTabsData{Active: "profile"}, Balance: "1\u00a0000", WelcomeBonus: note})
 	roulette := render(t, "casino_roulette", roulettePageData{Tabs: casinoTabsData{Active: "roulette"}, Board: rouletteBoard(), WelcomeBonus: note})
 	for name, page := range map[string]string{"profile": profile, "roulette": roulette} {
-		if (!strings.Contains(page, `class="casino-welcome"`) || !strings.Contains(page, "приветственный бонус: 1")) {
+		if (!strings.Contains(page, `class="casino-welcome"`) || !strings.Contains(page, "Приветственный бонус: &#43;1")) {
 			t.Errorf("%s page lacks the welcome banner", name)
 		}
 	}

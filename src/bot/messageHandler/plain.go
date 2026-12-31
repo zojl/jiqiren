@@ -183,15 +183,14 @@ func handleHwForward(message object.MessagesMessage, parentMessage *object.Messa
 
 func casinoCreditNote(credit *repository.CasinoBattleCredit) string {
 	if (credit.HasProfile) {
-		return fmt.Sprintf("🎰 На баланс казино зачислено %d💵.", credit.Amount)
+		return fmt.Sprintf("🎰 +%d💵 в казино", credit.Amount)
 	}
 
-	return fmt.Sprintf("🎰 На баланс казино зачислено %d💵 — половина, потому что нет профиля перед битвой. Перешлите профиль, сданный до битвы, и остальное доначислится.", credit.Amount)
+	return fmt.Sprintf("🎰 +%d💵 в казино — половина, нет профиля до битвы", credit.Amount)
 }
 
 func sleepReminderNote(sleepAt time.Time) string {
-	return "😴 Не забудьте отправить персонажа спать: по последнему профилю он упадёт спать " +
-		sleepAt.In(battletime.Moscow).Format("02.01 в 15:04") + " мск и проспит следующую битву."
+	return "😴Уснёт " + sleepAt.In(battletime.Moscow).Format("02.01 в 15:04") + " и проспит битву — отправьте персонажа спать."
 }
 
 func isProfileMessage(messageText string) bool {

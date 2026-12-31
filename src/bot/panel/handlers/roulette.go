@@ -147,7 +147,7 @@ func RouletteSpin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if (!casino.ValidClientSeed(request.ClientSeed)) {
-		reply(http.StatusBadRequest, rouletteSpinResponse{Error: "client seed: от 1 до 64 символов, без пробелов по краям и управляющих символов"})
+		reply(http.StatusBadRequest, rouletteSpinResponse{Error: "client seed: 1–64 символа, без пробелов по краям"})
 		return
 	}
 
@@ -155,13 +155,13 @@ func RouletteSpin(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (err == nil):
 	case errors.Is(err, repository.ErrInsufficientFunds):
-		reply(http.StatusConflict, rouletteSpinResponse{Error: "Недостаточно средств на балансе"})
+		reply(http.StatusConflict, rouletteSpinResponse{Error: "Не хватает денег на балансе"})
 		return
 	case errors.Is(err, repository.ErrRouletteSeedChanged):
 		// Hand over the current commitment so the page can show it
 		// before the player bets again.
 		hash, _ := repository.PendingRouletteSeedHash(user.Id)
-		reply(http.StatusConflict, rouletteSpinResponse{Error: "Сид сменился — вероятно, вы крутили в другой вкладке. Проверьте баланс и крутите снова.", NextSeedHash: hash})
+		reply(http.StatusConflict, rouletteSpinResponse{Error: "Сид обновился — крутите ещё раз", NextSeedHash: hash})
 		return
 	default:
 		reply(http.StatusInternalServerError, rouletteSpinResponse{Error: "Не удалось сыграть спин"})

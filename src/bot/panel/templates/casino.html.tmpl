@@ -15,7 +15,7 @@
   <div class="budget-row"><dt>баланс</dt><dd>{{.Balance}}💵</dd></div>
 </dl>
 
-<p class="hint">При первом посещении казино каждый получает приветственный бонус. Дальше баланс пополняется за последнюю битву, когда вы пересылаете боту отчёт: доход + перехваченная транзакция − потери (пробитая защита и неудачная атака), но не меньше нуля. Если профиля до битвы нет — зачисляется половина; перешлите профиль, сданный до битвы, или верните скрытый, и остальное доначислится. Отчёты о более ранних битвах на баланс не влияют.</p>
+<p class="hint">Пополняется отчётом о последней битве: доход + транза − потери. Без профиля до битвы — половина, остальное придёт с профилем.</p>
 
 <h2>история</h2>
 {{if .Rows}}
@@ -53,7 +53,7 @@
   <td>{{.Stake}}</td>
   <td>{{.Payout}}</td>
   <td class="{{if .IsWin}}casino-credit{{else}}casino-debit{{end}}">{{.Net}}</td>
-  <td><button type="button" class="link roulette-verify-spin" title="проверить честность спина">проверить</button></td>
+  <td><button type="button" class="link roulette-verify-spin">проверить</button></td>
 </tr>
 {{end}}
 
@@ -86,7 +86,7 @@
         <button type="button" class="roulette-cell roulette-red" data-bet-kind="red">красное<span class="roulette-chip"></span></button>
         <button type="button" class="roulette-cell roulette-black" data-bet-kind="black">чёрное<span class="roulette-chip"></span></button>
       </div>
-      <p class="hint">Число платит 35:1, цвет — 1:1; на зеро ставки на цвет проигрывают. Нажимайте на поля, чтобы поставить фишку.</p>
+      <p class="hint">Число 35:1, цвет 1:1, на зеро цвет проигрывает.</p>
 
       <div class="roulette-actions">
         <label class="hint">фишка <input type="number" name="chip" min="1" step="1" value="10" inputmode="numeric"></label>
@@ -98,11 +98,11 @@
   </div>
 
   <details class="roulette-fairness">
-    <summary>🔐 честность спинов</summary>
-    <p class="hint">Результат каждого спина заранее зафиксирован и проверяем. До ставки вы видите хеш секретного серверного сида — после спина сам сид раскрывается. Выпавшее число — <code>HMAC-SHA256(ключ = серверный сид, сообщение = ваш client seed)</code>: первые 4 байта (big-endian) меньше 4294967289, взятые по модулю 37; если не подошли — следующие 4 байта. Серверный сид известен до ставки только как хеш, а client seed вы выбираете сами, поэтому ни казино, ни вы не можете подогнать результат.</p>
+    <summary>🔐 проверка честности</summary>
+    <p class="hint">До ставки виден хеш серверного сида, после спина — сам сид. Число = <code>HMAC-SHA256(серверный сид, client seed)</code>: первые 4 байта (big-endian) меньше 4294967289, по модулю 37; иначе следующие 4 байта.</p>
 
     <dl class="budget">
-      <div class="budget-row"><dt>хеш сида следующего спина</dt><dd><code class="roulette-hash" data-field="seedHash">{{.SeedHash}}</code></dd></div>
+      <div class="budget-row"><dt>хеш следующего сида</dt><dd><code class="roulette-hash" data-field="seedHash">{{.SeedHash}}</code></dd></div>
     </dl>
     <p>
       <label class="hint">ваш client seed <input type="text" name="clientSeed" maxlength="64" autocomplete="off" spellcheck="false"></label>
@@ -112,13 +112,13 @@
     <h3>проверить спин</h3>
     <div class="roulette-verifier">
       <label class="hint">серверный сид <input type="text" name="verifyServerSeed" autocomplete="off" spellcheck="false"></label>
-      <label class="hint">хеш, показанный до ставки <input type="text" name="verifyServerSeedHash" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">хеш до ставки <input type="text" name="verifyServerSeedHash" autocomplete="off" spellcheck="false"></label>
       <label class="hint">client seed <input type="text" name="verifyClientSeed" autocomplete="off" spellcheck="false"></label>
       <label class="hint">выпало <input type="number" name="verifyNumber" min="0" max="36"></label>
       <button type="button" class="btn" data-action="verify">проверить</button>
       <div class="roulette-verify-result" data-field="verifyResult" aria-live="polite"></div>
     </div>
-    <p class="hint">Проверка идёт прямо в браузере, без сервера. То же самое на Python:</p>
+    <p class="hint">То же на Python:</p>
 <pre class="roulette-code">import hmac, hashlib
 def spin(server_seed, client_seed):
     r = 0
@@ -142,6 +142,6 @@ def spin(server_seed, client_seed):
   </tbody>
   </table>
   </div>
-  <p class="hint roulette-history-empty"{{if .Spins}} hidden{{end}}>Спинов пока не было.</p>
+  <p class="hint roulette-history-empty"{{if .Spins}} hidden{{end}}>Спинов пока нет.</p>
 </div>
 {{end}}

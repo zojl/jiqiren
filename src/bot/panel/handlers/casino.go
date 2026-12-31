@@ -47,7 +47,7 @@ type casinoProfileData struct {
 func requireCasino(w http.ResponseWriter, r *http.Request) *model.User {
 	user := auth.UserFromContext(r)
 	if (user == nil || !auth.PermissionsFromRequest(r).CanUseCasino()) {
-		http.Error(w, "Казино доступно после отправки профиля боту", http.StatusNotFound)
+		http.Error(w, "Казино откроется после первого профиля", http.StatusNotFound)
 		return nil
 	}
 
@@ -67,7 +67,7 @@ func welcomeBonusNote(user *model.User) string {
 		return ""
 	}
 
-	return "🎁 Добро пожаловать в казино! На баланс зачислен приветственный бонус: " + groupThousands(uint64(casino.WelcomeBonus)) + "💵."
+	return "🎁 Приветственный бонус: +" + groupThousands(uint64(casino.WelcomeBonus)) + "💵"
 }
 
 // CasinoProfile shows the balance and its history, a page at a time.
@@ -202,7 +202,7 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 	case model.CasinoKindBattle:
 		return "битва" + battle
 	case model.CasinoKindBattleTopUp:
-		return "доначисление за битву" + battle + " (профиль до битвы)"
+		return "битва" + battle + ", доплата"
 	case model.CasinoKindWelcomeBonus:
 		return "приветственный бонус"
 	case model.CasinoKindRouletteBet:
