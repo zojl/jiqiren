@@ -39,11 +39,13 @@ var auditActionLabels = map[model.AuditAction]string{
 	model.AuditActionSetSquadOverride:   "переопределение отряда",
 	model.AuditActionClearSquadOverride: "снятие переопределения отряда",
 	model.AuditActionFreezePlayer:       "заморозка игрока",
+	model.AuditActionThawPlayer:         "разморозка игрока",
 	model.AuditActionCreatePlannedTarget: "добавление цели в план",
 	model.AuditActionUpdatePlannedTarget: "обновление цели в плане",
 	model.AuditActionDeletePlannedTarget: "удаление цели из плана",
 	model.AuditActionApplyPlannedTarget:       "применение запланированной цели",
 	model.AuditActionApplyPlannedTargetFailed: "ошибка применения запланированной цели",
+	model.AuditActionSkipPlannedTarget:        "пропуск резервной цели",
 }
 
 type auditLogView struct {
@@ -113,7 +115,7 @@ func AuditLog(w http.ResponseWriter, r *http.Request) {
 		}
 
 		views = append(views, auditLogView{
-			Time: entry.CreatedAt.Local().Format("02.01.2006 15:04:05"),
+			Time: entry.CreatedAt.In(moscow).Format("02.01.2006 15:04:05"),
 			Who: who,
 			Action: action,
 			Details: entry.Details,

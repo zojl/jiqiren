@@ -1,0 +1,66 @@
+{{define "battle_details"}}
+<h1>битва {{.Date}} · {{.SquadCode}} {{.SquadName}}</h1>
+
+<dl class="budget">
+  <div class="budget-row"><dt>цель</dt><dd>{{.Target}}</dd></div>
+  <div class="budget-row"><dt>в отряде (не в ❄️)</dt><dd>{{.Summary.Roster}}</dd></div>
+  <div class="budget-row"><dt>сдали отчёт</dt><dd>{{.Summary.Reported}}</dd></div>
+  <div class="budget-row"><dt>идеально подготовлены</dt><dd>{{.Summary.Ready}}</dd></div>
+  <div class="budget-group">⚔️ атака</div>
+  <div class="budget-row sub"><dt>атаковали</dt><dd>{{.Details.AttackCount}} (успешно {{.Details.AttackSuccess}})</dd></div>
+  <div class="budget-row sub"><dt>мощность</dt><dd>{{.Summary.AttackPower}}</dd></div>
+  <div class="budget-group">🛡️ защита</div>
+  <div class="budget-row sub"><dt>защищались</dt><dd>{{.Details.DefenseCount}} (успешно {{.Details.DefenseSuccess}})</dd></div>
+  <div class="budget-row sub"><dt>мощность</dt><dd>{{.Summary.DefensePower}}</dd></div>
+  {{if .Details.SkippedCount}}<div class="budget-row"><dt>пропустили битву</dt><dd>{{.Details.SkippedCount}}</dd></div>{{end}}
+  <div class="budget-group">🔋 выносливость</div>
+  <div class="budget-row sub"><dt>потрачено</dt><dd>-{{.Summary.StaminaSpent}}</dd></div>
+  <div class="budget-row sub"><dt>в среднем</dt><dd>~{{printf "%.0f" .Details.StaminaSpentAvg}} на игрока</dd></div>
+  <div class="budget-group">💵 деньги</div>
+  <div class="budget-row sub"><dt>доход (атака)</dt><dd>+{{.Summary.IncomeAttack}}</dd></div>
+  <div class="budget-row sub"><dt>доход (деф)</dt><dd>+{{.Summary.IncomeDefense}}</dd></div>
+  <div class="budget-row sub"><dt>транза</dt><dd>+{{.Summary.TransactionAttack}}</dd></div>
+  <div class="budget-row sub"><dt>транза деф</dt><dd>+{{.Summary.TransactionDefense}}</dd></div>
+  <div class="budget-row sub"><dt>потери (атака)</dt><dd>-{{.Summary.LostAttack}}</dd></div>
+  <div class="budget-row sub"><dt>потери (деф)</dt><dd>-{{.Summary.LostDefense}}</dd></div>
+  <div class="budget-group">💡 награды</div>
+  <div class="budget-row sub"><dt>опыт</dt><dd>+{{.Details.Experience}}</dd></div>
+  {{if .Details.Vkc}}<div class="budget-row sub"><dt>VKCoin</dt><dd>+{{printf "%.3f" .Details.Vkc}}</dd></div>{{end}}
+</dl>
+
+<h2>игроки</h2>
+{{if .Players}}
+<div class="table-scroll">
+<table class="list members">
+<tr><th>игрок</th><th>выносл.</th><th>деньги</th><th>цель</th><th>атк</th><th>деф</th><th>готов</th><th>роль</th><th>итог</th><th>🔋 после</th><th>💵 за битву</th></tr>
+{{range .Players}}
+<tr>
+  <td><a href="/panel/players/{{.VkId}}">{{.WayIcon}}{{.Name}}{{if .HasProfile}}({{.Level}}){{end}}</a></td>
+  {{if .HasProfile}}
+  <td>{{.Stamina}}</td>
+  <td>{{.Money}}</td>
+  <td class="{{.TargetClass}}">{{.TargetLabel}}</td>
+  <td>⚔️{{.Attack}}</td>
+  <td>🛡️{{.Defense}}</td>
+  <td>{{if .Ready}}<span class="rating-good">✓</span>{{else}}<span class="rating-bad">✕</span>{{end}}</td>
+  {{else}}
+  <td colspan="6" class="hint">нет профиля перед битвой</td>
+  {{end}}
+  {{if .HasReport}}
+  <td>{{.Role}}</td>
+  <td class="{{.ResultClass}}">{{.Result}}</td>
+  <td>{{if .Skipped}}<span class="hint">не тратил</span>{{else}}{{.StaminaLeft}}{{end}}</td>
+  <td>{{.ReportMoney}}</td>
+  {{else}}
+  <td colspan="4" class="hint">нет отчёта</td>
+  {{end}}
+</tr>
+{{end}}
+</table>
+</div>
+{{else}}
+<p class="hint">в отряде не было активных игроков</p>
+{{end}}
+
+<a class="back" href="{{.MonthHref}}">← к битвам</a>
+{{end}}

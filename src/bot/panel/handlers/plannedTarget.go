@@ -48,6 +48,7 @@ type plannedTargetListData struct {
 
 type plannedTargetFormData struct {
 	Action        string
+	ScopeLabel    string
 	IsEdit        bool
 	IsSquad       bool
 	TargetOptions []targetIconOption
@@ -103,7 +104,7 @@ func NewSquadPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/squads/" + squad.Code + "/targets"
-	renderNewPlannedTargetForm(w, r, squad.FractionId, basePath, true, basePath)
+	renderNewPlannedTargetForm(w, r, squad.FractionId, basePath, squad, basePath)
 }
 
 func CreateSquadPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +141,7 @@ func EditSquadPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/squads/" + squad.Code + "/targets"
-	renderEditPlannedTargetForm(w, r, target, basePath, true, basePath)
+	renderEditPlannedTargetForm(w, r, target, basePath, squad, basePath)
 }
 
 func EditSquadPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +222,7 @@ func NewFractionPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/fraction/targets"
-	renderNewPlannedTargetForm(w, r, permissions.FractionId(), basePath, false, basePath)
+	renderNewPlannedTargetForm(w, r, permissions.FractionId(), basePath, nil, basePath)
 }
 
 func CreateFractionPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +251,7 @@ func EditFractionPlannedTargetForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := "/panel/fraction/targets"
-	renderEditPlannedTargetForm(w, r, target, basePath, false, basePath)
+	renderEditPlannedTargetForm(w, r, target, basePath, nil, basePath)
 }
 
 func EditFractionPlannedTarget(w http.ResponseWriter, r *http.Request) {
@@ -326,6 +327,10 @@ func renderPlannedTargetList(w http.ResponseWriter, r *http.Request, fractionId 
 	rows := make([]plannedTargetRowView, 0, len(targets))
 	completedRows := make([]plannedTargetRowView, 0, len(targets))
 	for _, target := range targets {
+		if (targetplan.IsStale(target, now)) {
+			continue // completed more than CompletedRetention ago — hidden for good
+		}
+
 		row := buildPlannedTargetRowView(target, allFractions, basePath, canManage, now)
 		if (row.Completed) {
 			completedRows = append(completedRows, row)
@@ -354,9 +359,7 @@ func renderPlannedTargetList(w http.ResponseWriter, r *http.Request, fractionId 
 // no next occurrence left (targetplan.NextOccurrence) — covers both a
 // one-time target that already fired and a recurring target past its end
 // date. Its sortMoment is the next due moment for an active entry, or
-// (for a completed one) the configured end date — the plan's own
-// StartDate for "once", EndDate for an expired "recurring" — paired with
-// the plan's time of day, since that's the moment it last actually fired.
+// (for a completed one) targetplan.LastMoment — when it last fired.
 func buildPlannedTargetRowView(target model.PlannedTarget, allFractions []model.Fraction, basePath string, canManage bool, now time.Time) plannedTargetRowView {
 	targetValue := target.Target
 	moscow := battletime.Moscow
@@ -376,7 +379,7 @@ func buildPlannedTargetRowView(target model.PlannedTarget, allFractions []model.
 	moment, hasNext := targetplan.NextOccurrence(target, now)
 	completed := !hasNext
 	if (!hasNext) {
-		moment = plannedTargetLastMoment(target)
+		moment = targetplan.LastMoment(target)
 	}
 
 	return plannedTargetRowView{
@@ -393,22 +396,6 @@ func buildPlannedTargetRowView(target model.PlannedTarget, allFractions []model.
 		CanManage:   canManage,
 		sortMoment:  moment,
 	}
-}
-
-// plannedTargetLastMoment is the moment a completed entry last fired,
-// going purely off its own configured fields rather than runtime
-// bookkeeping: for "once" that's its only StartDate, for an expired
-// "recurring" it's the EndDate — both paired with the plan's Hour:Minute.
-func plannedTargetLastMoment(target model.PlannedTarget) time.Time {
-	moscow := battletime.Moscow
-
-	dateComponent := target.StartDate
-	if (target.Type == model.PlannedTargetTypeRecurring && target.EndDate != nil) {
-		dateComponent = *target.EndDate
-	}
-
-	dateMsk := dateComponent.In(moscow)
-	return time.Date(dateMsk.Year(), dateMsk.Month(), dateMsk.Day(), int(target.Hour), int(target.Minute), 0, 0, moscow)
 }
 
 // targetPlanPropertyView.Kind names which inline SVG the "target_plan_icon" template
@@ -486,6 +473,10 @@ func buildTargetPlanSection(targets []model.PlannedTarget, now time.Time, allFra
 		})
 	}
 
+	// Completed entries still sit in the full list for a while, but they
+	// aren't "more targets" — only active ones count toward the remainder.
+	activeCount := targetplan.CountActive(targets, now)
+
 	section := targetPlanSectionData{
 		Cards:  cards,
 		HasAny: len(targets) > 0,
@@ -497,9 +488,9 @@ func buildTargetPlanSection(targets []model.PlannedTarget, now time.Time, allFra
 
 	if (len(targets) > 0) {
 		section.MoreHref = basePath
-		remainder := len(targets) - len(cards)
+		remainder := activeCount - len(cards)
 		if (remainder > 0) {
-			section.MoreLabel = fmt.Sprintf("ещё %d целей", remainder)
+			section.MoreLabel = fmt.Sprintf("ещё %d %s", remainder, pluralRu(remainder, "цель", "цели", "целей"))
 		} else {
 			section.MoreLabel = "все цели"
 		}
@@ -508,7 +499,47 @@ func buildTargetPlanSection(targets []model.PlannedTarget, now time.Time, allFra
 	return section
 }
 
-func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fractionId uint, action string, isSquad bool, backPath string) {
+// pluralRu picks the Russian noun form for n: one (1, 21, 101…),
+// few (2–4, 22–24…) or many (0, 5–20, 11–14, 25…).
+func pluralRu(n int, one, few, many string) string {
+	if (n < 0) {
+		n = -n
+	}
+
+	mod10, mod100 := n%10, n%100
+	switch {
+	case mod100 >= 11 && mod100 <= 14:
+		return many
+	case mod10 == 1:
+		return one
+	case mod10 >= 2 && mod10 <= 4:
+		return few
+	}
+
+	return many
+}
+
+// plannedTargetScopeLabel names whose plan the form edits — the squad, or
+// the fraction itself for a fraction-scope entry — so the form always
+// says where the target is going.
+func plannedTargetScopeLabel(squad *model.Team, allFractions []model.Fraction, fractionId uint) string {
+	if (squad != nil) {
+		return "отряд " + squad.Code + " " + squad.Name
+	}
+
+	for _, fraction := range allFractions {
+		if (fraction.Id == fractionId) {
+			return "команда " + fraction.Icon + " " + fraction.Name
+		}
+	}
+
+	return "команда"
+}
+
+// renderNewPlannedTargetForm serves the full page by default (no-JS
+// fallback) and, with ?popup=1, just the form fragment that panel.js drops
+// into the shared modal.
+func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fractionId uint, action string, squad *model.Team, backPath string) {
 	allFractions, err := repository.FindAllFractions()
 	if (err != nil) {
 		http.Error(w, "Ошибка загрузки фракций", http.StatusInternalServerError)
@@ -517,19 +548,27 @@ func renderNewPlannedTargetForm(w http.ResponseWriter, r *http.Request, fraction
 
 	today := battletime.Today(time.Now()).Format(dateOnlyFormat)
 
-	templates.Render(w, r, "target_plan_form", plannedTargetFormData{
+	data := plannedTargetFormData{
 		Action:        action,
-		IsSquad:       isSquad,
+		ScopeLabel:    plannedTargetScopeLabel(squad, allFractions, fractionId),
+		IsSquad:       squad != nil,
 		TargetOptions: buildTargetIconOptions(allFractions, fractionId, model.TargetNone),
 		TypeOnce:      true,
 		StartDate:     today,
 		MinStartDate:  today,
 		Time:          "18:00",
 		BackHref:      backPath,
-	})
+	}
+
+	if (r.URL.Query().Get("popup") == "1") {
+		templates.RenderFragment(w, "target_plan_form_popup", data)
+		return
+	}
+
+	templates.Render(w, r, "target_plan_form", data)
 }
 
-func renderEditPlannedTargetForm(w http.ResponseWriter, r *http.Request, target *model.PlannedTarget, basePath string, isSquad bool, backPath string) {
+func renderEditPlannedTargetForm(w http.ResponseWriter, r *http.Request, target *model.PlannedTarget, basePath string, squad *model.Team, backPath string) {
 	allFractions, err := repository.FindAllFractions()
 	if (err != nil) {
 		http.Error(w, "Ошибка загрузки фракций", http.StatusInternalServerError)
@@ -546,8 +585,9 @@ func renderEditPlannedTargetForm(w http.ResponseWriter, r *http.Request, target 
 
 	templates.Render(w, r, "target_plan_form", plannedTargetFormData{
 		Action:        basePath + "/" + id + "/edit",
+		ScopeLabel:    plannedTargetScopeLabel(squad, allFractions, target.FractionId),
 		IsEdit:        true,
-		IsSquad:       isSquad,
+		IsSquad:       squad != nil,
 		TargetOptions: buildTargetIconOptions(allFractions, target.FractionId, target.Target),
 		TypeOnce:      target.Type == model.PlannedTargetTypeOnce,
 		TypeRecurring: target.Type == model.PlannedTargetTypeRecurring,

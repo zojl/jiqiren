@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"jiqiren/bot/activity"
 	"jiqiren/bot/audit"
 	"jiqiren/bot/battletime"
 	"jiqiren/bot/database/model"
@@ -21,7 +22,6 @@ import (
 
 var moscow = battletime.Moscow
 
-const inactiveStaleAfter = 7 * 24 * time.Hour
 const inactiveHiddenAfter = 30 * 24 * time.Hour
 
 type squadMemberView struct {
@@ -31,6 +31,7 @@ type squadMemberView struct {
 	Stale bool
 	Frozen bool
 	CanFreeze bool
+	CanThaw bool
 	LastSeen string
 
 	Level uint
@@ -56,6 +57,7 @@ type squadMemberView struct {
 	SleepWarning bool
 
 	HasReport bool
+	ReportSkipped bool
 	ReportStamina uint
 	ReportMoney string
 
@@ -202,11 +204,17 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 	vkIdByUserId := make(map[uint]uint, len(users))
 	overrideByUserId := make(map[uint]*uint, len(users))
 	frozenByUserId := make(map[uint]bool, len(users))
+	thawedAtByUserId := make(map[uint]*time.Time, len(users))
 	for _, user := range users {
 		vkIdByUserId[user.Id] = user.VkId
 		overrideByUserId[user.Id] = user.SquadOverrideId
 		frozenByUserId[user.Id] = user.Frozen
+		thawedAtByUserId[user.Id] = user.ThawedAt
 	}
+
+	// A failed lookup only means reports don't count towards activity —
+	// profiles alone still drive the roster.
+	lastReportByUserId, _ := repository.FindLatestReportDates(userIds)
 
 	now := time.Now()
 	nextBattle := battletime.Next(now)
@@ -235,7 +243,12 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 		isEffective := effectiveSquadId != nil && *effectiveSquadId == squad.Id
 		isNatural := profile.TeamId != nil && *profile.TeamId == squad.Id
 
-		inactiveFor := now.Sub(profile.MessageDate)
+		var lastReportAt *time.Time
+		if last, ok := lastReportByUserId[profile.UserId]; (ok) {
+			lastReportAt = &last
+		}
+		lastActive := activity.Last(profile.MessageDate, lastReportAt, thawedAtByUserId[profile.UserId])
+		inactiveFor := now.Sub(lastActive)
 		silentLong := inactiveFor > inactiveHiddenAfter
 
 		if (!isEffective || silentLong) {
@@ -281,7 +294,7 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 			targetClass = "rating-stale"
 		}
 
-		stale := inactiveFor > inactiveStaleAfter
+		stale := activity.IsSilent(lastActive, now)
 		frozen := frozenByUserId[profile.UserId]
 
 		member := squadMemberView{
@@ -291,6 +304,7 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 			Stale: stale,
 			Frozen: frozen,
 			CanFreeze: !frozen && !stale,
+			CanThaw: frozen || stale,
 			LastSeen: formatMskMoment(profile.MessageDate, now),
 			Level: profile.Level,
 			Practice: profile.Practice,
@@ -318,6 +332,7 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 
 		if report, hasReport := reportByUserId[profile.UserId]; (hasReport) {
 			member.HasReport = true
+			member.ReportSkipped = report.IsSkipped
 			member.ReportStamina = report.Stamina
 			member.ReportMoney = formatReportMoney(report)
 		}
@@ -392,7 +407,7 @@ func buildBattleSummary(squad *model.Team, activeUserIds []uint, now time.Time, 
 
 	for _, userId := range activeUserIds {
 		battleProfile, hasProfile := battleProfileByUserId[userId]
-		if (hasProfile && isIdeallyPrepared(battleProfile, squad, thresholds)) {
+		if (hasProfile && readiness.IsIdeallyPrepared(battleProfile, squad, thresholds)) {
 			summary.IdealCount++
 		}
 
@@ -407,7 +422,9 @@ func buildBattleSummary(squad *model.Team, activeUserIds []uint, now time.Time, 
 		summary.MoneyLostAttack += report.AttackLostMoney
 		summary.MoneyLostDefense += report.LostMoney
 
-		if (!hasProfile) {
+		// A skipped battle spent nothing and fought for no one, though its
+		// report reads 0 stamina left.
+		if (!hasProfile || report.IsSkipped) {
 			continue
 		}
 
@@ -431,19 +448,6 @@ func buildBattleSummary(squad *model.Team, activeUserIds []uint, now time.Time, 
 	return summary, nil
 }
 
-// isIdeallyPrepared reuses the same "отлично" thresholds already shown
-// per-player (readiness.StaminaRating/MoneyRating), plus a matching target.
-// Stamina uses the stricter Ideal cutoff here, not the StaminaRating/
-// "отлично" color threshold — a player can read as green in the table
-// (>= StaminaRecommended) without being fully topped-up enough to count
-// toward this tile.
-func isIdeallyPrepared(profile model.Profile, squad *model.Team, thresholds readiness.Thresholds) bool {
-	return profile.TargetId != nil &&
-		readiness.TargetMatches(profile, squad, nil) &&
-		profile.Stamina >= thresholds.StaminaIdeal &&
-		readiness.MoneyRating(profile.Money, thresholds) == "отлично"
-}
-
 func overrideSquadLabel(squadId uint) string {
 	squad, err := repository.FindOneTeamById(squadId)
 	if (err != nil) {
@@ -454,28 +458,11 @@ func overrideSquadLabel(squadId uint) string {
 }
 
 // formatReportMoney renders the battle's money delta as labeled parts —
-// income, intercepted-transaction bonus, loss from a breached defense, and
-// loss from a failed attack — omitting whichever parts were zero.
+// income, intercepted-transaction bonus (or defense reward), loss from a
+// breached defense, and loss from a failed attack — omitting whichever
+// parts were zero.
 func formatReportMoney(report model.Report) string {
-	parts := make([]string, 0, 4)
-	if (report.RewardMoney > 0) {
-		parts = append(parts, fmt.Sprintf("доход +%d", report.RewardMoney))
-	}
-	if (report.TransactionMoney > 0) {
-		parts = append(parts, fmt.Sprintf("транза +%d", report.TransactionMoney))
-	}
-	if (report.LostMoney > 0) {
-		parts = append(parts, fmt.Sprintf("пробив -%d", report.LostMoney))
-	}
-	if (report.AttackLostMoney > 0) {
-		parts = append(parts, fmt.Sprintf("атака -%d", report.AttackLostMoney))
-	}
-
-	if (len(parts) == 0) {
-		return "0"
-	}
-
-	return strings.Join(parts, ", ")
+	return formatMoneyParts(report.RewardMoney, report.TransactionMoney, report.LostMoney, report.AttackLostMoney, report.IsAttack)
 }
 
 // formatMskMoment omits the date only when it's today — otherwise "15:04"
@@ -771,8 +758,8 @@ func RemoveSquadMemberOverride(w http.ResponseWriter, r *http.Request) {
 // FreezeSquadMember excludes a player from the bot's missing-profile/
 // report/sleep reminder pings ahead of them actually going silent — for
 // an announced absence, say — without waiting out the natural staleness
-// window. Reversal is never manual: it clears the moment a fresh profile
-// or report comes in (see storeParsedProfile / HandleReport).
+// window. It clears the moment a fresh profile or report comes in (see
+// storeParsedProfile / HandleReport), or by hand via ThawSquadMember.
 func FreezeSquadMember(w http.ResponseWriter, r *http.Request) {
 	permissions := auth.PermissionsFromRequest(r)
 
@@ -806,6 +793,46 @@ func FreezeSquadMember(w http.ResponseWriter, r *http.Request) {
 
 	audit.Record(permissions.FractionId(), permissions.ManagerId(), model.AuditActionFreezePlayer,
 		fmt.Sprintf("vk%d: заморожен (отряд %s)", vkId, squad.Code))
+	http.Redirect(w, r, "/panel/squads/"+squad.Code, http.StatusFound)
+}
+
+// ThawSquadMember takes the ❄️ off by hand — both a manual freeze and the
+// natural one from a week without profiles or reports. The thaw itself
+// counts as activity (activity.Last), so the player is pinged again for
+// at least another week even if they still send nothing.
+func ThawSquadMember(w http.ResponseWriter, r *http.Request) {
+	permissions := auth.PermissionsFromRequest(r)
+
+	squad, squadErr := repository.FindOneTeamByCodeAndFraction(chi.URLParam(r, "code"), permissions.FractionId())
+	if (squadErr != nil) {
+		http.Error(w, "Отряд не найден", http.StatusNotFound)
+		return
+	}
+
+	if (!permissions.CanManageMembers(squad.Id)) {
+		http.Error(w, "Access denied / 访问被拒绝", http.StatusForbidden)
+		return
+	}
+
+	vkId, vkErr := strconv.ParseUint(chi.URLParam(r, "vk_id"), 10, 64)
+	if (vkErr != nil) {
+		http.Error(w, "Некорректный VK id", http.StatusBadRequest)
+		return
+	}
+
+	user := repository.FindOneUserByVkId(int(vkId))
+	if (user == nil) {
+		http.Redirect(w, r, "/panel/squads/"+squad.Code, http.StatusFound)
+		return
+	}
+
+	if thawErr := repository.ThawUser(user, time.Now()); (thawErr != nil) {
+		http.Error(w, "Не удалось разморозить игрока", http.StatusInternalServerError)
+		return
+	}
+
+	audit.Record(permissions.FractionId(), permissions.ManagerId(), model.AuditActionThawPlayer,
+		fmt.Sprintf("vk%d: разморожен (отряд %s)", vkId, squad.Code))
 	http.Redirect(w, r, "/panel/squads/"+squad.Code, http.StatusFound)
 }
 

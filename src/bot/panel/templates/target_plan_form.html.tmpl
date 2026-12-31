@@ -1,8 +1,4 @@
-{{define "target_plan_form"}}
-<h1>{{if .IsEdit}}редактирование цели{{else}}новая цель в плане{{end}}</h1>
-
-{{if .HasError}}<p class="error">последняя ошибка применения: {{.ErrorText}}</p>{{end}}
-
+{{define "target_plan_form_fields"}}
 <form method="post" action="{{.Action}}" class="form target-plan-form">
   <label>цель
     <select name="target">
@@ -15,14 +11,15 @@
     <label><input type="radio" name="type" value="recurring" {{if .TypeRecurring}}checked{{end}}> повторяется ежедневно</label>
   </div>
 
-  <label>дата<input type="date" name="start_date" value="{{.StartDate}}" {{if .MinStartDate}}min="{{.MinStartDate}}"{{end}} required></label>
+  <div class="target-plan-when-row">
+    <label>дата<input type="date" name="start_date" value="{{.StartDate}}" {{if .MinStartDate}}min="{{.MinStartDate}}"{{end}} required></label>
+    <label>время (мск)<input type="time" name="time" value="{{.Time}}" required></label>
+  </div>
   <p class="hint">для разовой цели — единственная дата срабатывания; для повторяющейся — дата первого срабатывания</p>
 
   <div data-type-fields="recurring" {{if .TypeOnce}}hidden{{end}}>
     <label>дата окончания (необязательно)<input type="date" name="end_date" value="{{.EndDate}}"></label>
   </div>
-
-  <label>время (мск)<input type="time" name="time" value="{{.Time}}" required></label>
 
   <label class="checkbox-label"><input type="checkbox" name="reserve" {{if .Reserve}}checked{{end}}> резервная — установится только если на этот момент цель ещё не задана</label>
 
@@ -30,8 +27,19 @@
   <label>сообщение в чат отряда (необязательно)<textarea name="message" rows="3">{{.Message}}</textarea></label>
   {{end}}
 
+  <p class="error target-plan-form-error" hidden></p>
+
   <button type="submit">сохранить</button>
 </form>
+{{end}}
+
+{{define "target_plan_form"}}
+<h1>{{if .IsEdit}}редактирование цели{{else}}новая цель в плане{{end}}</h1>
+<p class="target-plan-scope">{{.ScopeLabel}}</p>
+
+{{if .HasError}}<p class="error">последняя ошибка применения: {{.ErrorText}}</p>{{end}}
+
+{{template "target_plan_form_fields" .}}
 
 {{if .IsEdit}}
 <form method="post" action="{{.DeleteHref}}" onsubmit="return confirm('Удалить цель из плана?');" class="inline">
@@ -40,4 +48,19 @@
 {{end}}
 
 <a class="back" href="{{.BackHref}}">← назад</a>
+{{end}}
+
+{{/* Fragment loaded by panel.js into #target-plan-popup — no layout, no
+     back link; the dialog's own ✕ / Esc / backdrop click close it. */}}
+{{define "target_plan_form_popup"}}
+<div class="popup-body">
+<div class="popup-head">
+  <div>
+    <h1>новая цель в плане</h1>
+    <p class="target-plan-scope">{{.ScopeLabel}}</p>
+  </div>
+  <button type="button" class="popup-dismiss" title="закрыть" aria-label="закрыть">✕</button>
+</div>
+{{template "target_plan_form_fields" .}}
+</div>
 {{end}}

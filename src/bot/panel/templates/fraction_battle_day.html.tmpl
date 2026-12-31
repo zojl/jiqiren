@@ -1,0 +1,72 @@
+{{define "fraction_battle_day"}}
+<h1>битва {{.Date}} · вся команда</h1>
+
+<div class="table-scroll">
+<table class="list battles">
+<tr>
+  <th>отряд</th>
+  <th>цель</th>
+  <th title="сдали отчёт / готовы к битве / всего не в ❄️">отчёты</th>
+  <th title="успешно / всего атаковали">⚔️ итог</th>
+  <th title="успешно / всего защищались">🛡️ итог</th>
+  <th title="⚔️ атакующих × их выносливость">⚔️ сила</th>
+  <th title="🛡️ защищающихся × их выносливость">🛡️ сила</th>
+  <th title="потрачено выносливости теми, кто бился">🔋 потрачено</th>
+  <th>💵 доход</th>
+  <th title="транза атаки + награда за защиту">транза</th>
+  <th>потери</th>
+</tr>
+{{range .Squads}}
+<tr>
+  <td>{{if .Href}}<a href="{{.Href}}">{{.Code}}</a>{{else}}{{.Code}}{{end}} <span class="hint">{{.Name}}</span></td>
+  <td>{{.Target}}</td>
+  <td>{{.Summary.Reported}} / {{.Summary.Ready}} / {{.Summary.Roster}}</td>
+  <td>{{.AttackSuccess}} / {{.AttackCount}}</td>
+  <td>{{.DefenseSuccess}} / {{.DefenseCount}}</td>
+  <td>{{.Summary.AttackPower}}</td>
+  <td>{{.Summary.DefensePower}}</td>
+  <td>{{if .Summary.StaminaSpent}}-{{.Summary.StaminaSpent}}{{else}}0{{end}}</td>
+  <td>+{{.Summary.Income}}</td>
+  <td>+{{.Summary.TransactionAttack}}{{if .Summary.TransactionDefense}} + {{.Summary.TransactionDefense}}🛡️{{end}}</td>
+  <td>{{if .Summary.Lost}}-{{.Summary.Lost}}{{else}}0{{end}}</td>
+</tr>
+{{end}}
+<tr class="total-row">
+  <td>итого</td>
+  <td></td>
+  <td>{{.Total.Summary.Reported}} / {{.Total.Summary.Ready}} / {{.Total.Summary.Roster}}</td>
+  <td>{{.Total.AttackSuccess}} / {{.Total.AttackCount}}</td>
+  <td>{{.Total.DefenseSuccess}} / {{.Total.DefenseCount}}</td>
+  <td>{{.Total.Summary.AttackPower}}</td>
+  <td>{{.Total.Summary.DefensePower}}</td>
+  <td>{{if .Total.Summary.StaminaSpent}}-{{.Total.Summary.StaminaSpent}}{{else}}0{{end}}</td>
+  <td>+{{.Total.Summary.Income}}</td>
+  <td>+{{.Total.Summary.TransactionAttack}}{{if .Total.Summary.TransactionDefense}} + {{.Total.Summary.TransactionDefense}}🛡️{{end}}</td>
+  <td>{{if .Total.Summary.Lost}}-{{.Total.Summary.Lost}}{{else}}0{{end}}</td>
+</tr>
+</table>
+</div>
+
+<h2>сводка</h2>
+<dl class="budget">
+  <div class="budget-row"><dt>в отрядах (не в ❄️)</dt><dd>{{.Total.Summary.Roster}}</dd></div>
+  <div class="budget-row"><dt>сдали отчёт</dt><dd>{{.Total.Summary.Reported}}</dd></div>
+  <div class="budget-row"><dt>идеально подготовлены</dt><dd>{{.Total.Summary.Ready}}</dd></div>
+  {{if .Total.SkippedCount}}<div class="budget-row"><dt>пропустили битву</dt><dd>{{.Total.SkippedCount}}</dd></div>{{end}}
+  <div class="budget-group">🔋 выносливость</div>
+  <div class="budget-row sub"><dt>потрачено</dt><dd>-{{.Total.Summary.StaminaSpent}}</dd></div>
+  <div class="budget-row sub"><dt>в среднем</dt><dd>~{{printf "%.0f" .Total.StaminaSpentAvg}} на игрока</dd></div>
+  <div class="budget-group">💵 деньги</div>
+  <div class="budget-row sub"><dt>доход (атака)</dt><dd>+{{.Total.Summary.IncomeAttack}}</dd></div>
+  <div class="budget-row sub"><dt>доход (деф)</dt><dd>+{{.Total.Summary.IncomeDefense}}</dd></div>
+  <div class="budget-row sub"><dt>транза</dt><dd>+{{.Total.Summary.TransactionAttack}}</dd></div>
+  <div class="budget-row sub"><dt>транза деф</dt><dd>+{{.Total.Summary.TransactionDefense}}</dd></div>
+  <div class="budget-row sub"><dt>потери (атака)</dt><dd>-{{.Total.Summary.LostAttack}}</dd></div>
+  <div class="budget-row sub"><dt>потери (деф)</dt><dd>-{{.Total.Summary.LostDefense}}</dd></div>
+  <div class="budget-group">💡 награды</div>
+  <div class="budget-row sub"><dt>опыт</dt><dd>+{{.Total.Experience}}</dd></div>
+  {{if .Total.Vkc}}<div class="budget-row sub"><dt>VKCoin</dt><dd>+{{printf "%.3f" .Total.Vkc}}</dd></div>{{end}}
+</dl>
+
+<a class="back" href="{{.MonthHref}}">← к битвам</a>
+{{end}}

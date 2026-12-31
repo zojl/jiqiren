@@ -18,10 +18,9 @@ import (
 // past, which just means it's due now; callers looking to schedule don't
 // need any separate catch-up logic for that.
 //
-// A reserve entry skipped because a target was already set does not
-// advance LastAppliedDate, so it keeps reporting the same due moment until
-// the condition clears (same day for recurring, indefinitely for once) —
-// that's the retry behavior the reserve flag is meant to have.
+// A reserve entry skipped because a target was already set is marked
+// applied all the same (see scheduler.reserveSatisfied), so it doesn't
+// come back later that day when the target gets cleared.
 func NextOccurrence(pt model.PlannedTarget, now time.Time) (time.Time, bool) {
 	moscow := battletime.Moscow
 
@@ -50,6 +49,58 @@ func NextOccurrence(pt model.PlannedTarget, now time.Time) (time.Time, bool) {
 
 	candidateMsk := candidateDate.In(moscow)
 	return time.Date(candidateMsk.Year(), candidateMsk.Month(), candidateMsk.Day(), int(pt.Hour), int(pt.Minute), 0, 0, moscow), true
+}
+
+// CompletedRetention is how long a completed entry (one with no next
+// occurrence left) stays visible in the plan after it last fired. Past
+// that it's hidden from the panel entirely; the row itself stays in the
+// database.
+const CompletedRetention = 7 * 24 * time.Hour
+
+// LastMoment is the MSK moment a completed entry last fired: its configured
+// final day — StartDate for "once", EndDate for an expiring "recurring" —
+// or LastAppliedDate if that's later (a "once" entry the scheduler only got
+// to days later, e.g. after downtime), paired with the plan's
+// time of day. Only meaningful for entries NextOccurrence reports as spent.
+func LastMoment(pt model.PlannedTarget) time.Time {
+	moscow := battletime.Moscow
+
+	date := pt.StartDate
+	if (pt.Type == model.PlannedTargetTypeRecurring && pt.EndDate != nil) {
+		date = *pt.EndDate
+	}
+	if (pt.LastAppliedDate != nil && pt.LastAppliedDate.After(date)) {
+		date = *pt.LastAppliedDate
+	}
+
+	dateMsk := date.In(moscow)
+	return time.Date(dateMsk.Year(), dateMsk.Month(), dateMsk.Day(), int(pt.Hour), int(pt.Minute), 0, 0, moscow)
+}
+
+// IsCompleted reports whether the entry has nothing left to fire.
+func IsCompleted(pt model.PlannedTarget, now time.Time) bool {
+	_, ok := NextOccurrence(pt, now)
+	return !ok
+}
+
+// IsStale reports whether a completed entry has outlived CompletedRetention
+// since it last fired and should no longer be shown.
+func IsStale(pt model.PlannedTarget, now time.Time) bool {
+	return IsCompleted(pt, now) && !now.Before(LastMoment(pt).Add(CompletedRetention))
+}
+
+// CountActive counts entries that still have a next occurrence — what the
+// plan preview reports as "ещё N целей", so completed entries don't
+// inflate it.
+func CountActive(targets []model.PlannedTarget, now time.Time) int {
+	count := 0
+	for _, target := range targets {
+		if (!IsCompleted(target, now)) {
+			count++
+		}
+	}
+
+	return count
 }
 
 type Upcoming struct {

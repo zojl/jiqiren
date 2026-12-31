@@ -24,7 +24,7 @@ func generateSleepReminderText(squad *model.Team, now time.Time) string {
 	for _, profile := range profiles {
 		// Unlike missing-profiles' readiness checks, a sleep prediction
 		// isn't tied to the last battle — it's only stale once activeSquadProfiles'
-		// own silentAfter cutoff says so.
+		// own silence cutoff says so.
 		if (profile.SleepAt == nil) {
 			continue
 		}

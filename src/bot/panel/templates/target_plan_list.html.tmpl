@@ -2,7 +2,7 @@
 
 {{define "target_plan_cards"}}
 <div class="target-plan-row">
-  {{if .AddHref}}<a class="target-plan-card target-plan-card-add" href="{{.AddHref}}" title="добавить цель в план">+</a>{{end}}
+  {{if .AddHref}}<a class="target-plan-card target-plan-card-add" href="{{.AddHref}}" data-target-plan-popup title="добавить цель в план">+</a>{{end}}
   {{range .Cards}}
   <a class="target-plan-card{{if .HasError}} has-error{{end}}" href="{{.EditHref}}"{{if .ErrorText}} title="ошибка: {{.ErrorText}}"{{end}}>
     <span class="target-plan-card-icon">{{.Icon}}</span>
@@ -40,7 +40,7 @@
 
 {{if .CanManage}}
 <section class="actions">
-  <a class="btn btn-nav" href="{{.AddHref}}">+ цель</a>
+  <a class="btn btn-nav" href="{{.AddHref}}" data-target-plan-popup>+ цель</a>
 </section>
 {{end}}
 
