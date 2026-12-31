@@ -6,6 +6,7 @@
   <a href="/panel/casino/roulette"{{if eq .Active "roulette"}} class="active"{{end}}>рулетка</a>
   <a href="/panel/casino/slots"{{if eq .Active "slots"}} class="active"{{end}}>слоты</a>
   <a href="/panel/casino/lottery"{{if eq .Active "lottery"}} class="active"{{end}}>лотерея</a>
+  <a href="/panel/casino/top"{{if eq .Active "top"}} class="active"{{end}}>топ</a>
 </nav>
 {{end}}
 
@@ -335,4 +336,41 @@ def ticket(s, c):
   </div>
   <p class="hint roulette-history-empty"{{if .Tickets}} hidden{{end}}>Билетов пока нет.</p>
 </div>
+{{end}}
+
+{{define "casino_top"}}
+{{template "casino_tabs" .Tabs}}
+{{template "casino_welcome" .WelcomeBonus}}
+
+<h2>балансы</h2>
+{{if .Balances}}
+<div class="table-scroll">
+<table class="list casino-top">
+<thead><tr><th>#</th><th>игрок</th><th>баланс</th></tr></thead>
+<tbody>
+{{range .Balances}}
+<tr{{if .IsMe}} class="casino-me"{{end}}><td>{{.Place}}</td><td>{{.Name}}</td><td>{{.Balance}}💵</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="hint">Пока ни у кого нет денег на балансе.</p>
+{{end}}
+
+<h2>выигрыши за сутки</h2>
+{{if .Wins}}
+<div class="table-scroll">
+<table class="list casino-top">
+<thead><tr><th>#</th><th>игрок</th><th>выигрыш</th><th>игра</th><th>ставка → выплата</th><th>когда</th></tr></thead>
+<tbody>
+{{range .Wins}}
+<tr{{if .IsMe}} class="casino-me"{{end}}><td>{{.Place}}</td><td>{{.Name}}</td><td class="casino-credit">{{.Net}}💵</td><td>{{.Game}}</td><td class="nowrap">{{.Detail}}</td><td>{{.Time}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="hint">За последние сутки выигрышей не было.</p>
+{{end}}
 {{end}}

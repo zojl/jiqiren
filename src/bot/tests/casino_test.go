@@ -865,3 +865,116 @@ func TestConcurrentTicketsNeverOverdraw(t *testing.T) {
 	}
 	assertLedgerMatches(t, user, balance)
 }
+
+func namedFundedUser(t *testing.T, name string, amount uint) model.User {
+	t.Helper()
+	user := newUser(t)
+	var fraction model.Fraction
+	database.GetDb().First(&fraction)
+	profile := model.Profile{UserId: user.Id, FractionId: fraction.Id, Username: name, MessageDate: preBattle}
+	if err := database.GetDb().Create(&profile).Error; (err != nil) {
+		t.Fatal(err)
+	}
+	if (amount > 0) {
+		if _, _, err := repository.StoreReport(newReport(user, battleDate, amount), now); (err != nil) {
+			t.Fatal(err)
+		}
+	}
+
+	return user
+}
+
+func TestTopCasinoBalances(t *testing.T) {
+	rich := namedFundedUser(t, "Bogach", 900_000_000)
+	richer := namedFundedUser(t, "Oligarh", 950_000_000)
+	broke := namedFundedUser(t, "Bankrot", 0)
+	if _, err := repository.GrantCasinoWelcomeBonus(broke.Id); (err != nil) {
+		t.Fatal(err)
+	}
+	if err := database.GetDb().Exec("UPDATE casino_accounts SET balance = 0 WHERE user_id = ?", broke.Id).Error; (err != nil) {
+		t.Fatal(err)
+	}
+
+	rows, err := repository.FindTopCasinoBalances(100_000)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	positions := map[uint]int{}
+	for i, row := range rows {
+		if (row.Balance <= 0) {
+			t.Fatalf("zero balance listed: %+v", row)
+		}
+		if (i > 0 && rows[i-1].Balance < row.Balance) {
+			t.Fatal("balances must be in descending order")
+		}
+		positions[row.UserId] = i
+		if (row.UserId == richer.Id && row.Username != "Oligarh") {
+			t.Fatalf("name = %q", row.Username)
+		}
+	}
+	if _, listed := positions[broke.Id]; (listed) {
+		t.Fatal("a zero balance must not be in the top")
+	}
+	if (positions[richer.Id] >= positions[rich.Id]) {
+		t.Fatal("the richer player must come first")
+	}
+}
+
+func TestTopCasinoWins(t *testing.T) {
+	player := namedFundedUser(t, "Vezunchik", 0)
+	other := namedFundedUser(t, "Drugoy", 0)
+	start := time.Now().Add(-time.Minute)
+	db := database.GetDb()
+
+	spins := []interface{}{
+		&model.CasinoSlotsSpin{UserId: player.Id, ServerSeed: "s", ServerSeedHash: "top-1-" + start.String(), ClientSeed: "c", Stops: "0,0,0", LineBet: 10, Stake: 50, Payout: 20050},
+		&model.CasinoRouletteSpin{UserId: other.Id, ServerSeed: "s", ServerSeedHash: "top-2-" + start.String(), ClientSeed: "c", Bets: "[]", Stake: 10, Payout: 360},
+		&model.CasinoLotteryTicket{UserId: player.Id, ServerSeed: "s", ServerSeedHash: "top-3-" + start.String(), ClientSeed: "c", Cells: "ZZZBBXXCC", Price: 1000, Payout: 3000},
+		// Not wins: a loss and money back.
+		&model.CasinoRouletteSpin{UserId: player.Id, ServerSeed: "s", ServerSeedHash: "top-4-" + start.String(), ClientSeed: "c", Bets: "[]", Stake: 500, Payout: 0},
+		&model.CasinoLotteryTicket{UserId: other.Id, ServerSeed: "s", ServerSeedHash: "top-5-" + start.String(), ClientSeed: "c", Cells: "ZZZBBXXCC", Price: 100, Payout: 100},
+		// A win, but two days old.
+		&model.CasinoSlotsSpin{UserId: other.Id, ServerSeed: "s", ServerSeedHash: "top-6-" + start.String(), ClientSeed: "c", Stops: "0,0,0", LineBet: 10, Stake: 50, Payout: 100050, Created: start.Add(-48 * time.Hour)},
+	}
+	for _, spin := range spins {
+		if err := db.Create(spin).Error; (err != nil) {
+			t.Fatal(err)
+		}
+	}
+
+	rows, err := repository.FindTopCasinoWins(start, 100_000)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	mine := []repository.CasinoTopWin{}
+	for i, row := range rows {
+		if (row.Net <= 0) {
+			t.Fatalf("a non-win listed: %+v", row)
+		}
+		if (i > 0 && rows[i-1].Net < row.Net) {
+			t.Fatal("wins must be in descending order")
+		}
+		if (row.UserId == player.Id || row.UserId == other.Id) {
+			mine = append(mine, row)
+		}
+	}
+
+	want := []struct {
+		user model.User
+		name string
+		game string
+		net int64
+	}{
+		{player, "Vezunchik", repository.CasinoGameSlots, 20000},
+		{player, "Vezunchik", repository.CasinoGameLottery, 2000},
+		{other, "Drugoy", repository.CasinoGameRoulette, 350},
+	}
+	if (len(mine) != len(want)) {
+		t.Fatalf("listed %+v", mine)
+	}
+	for i, w := range want {
+		if (mine[i].UserId != w.user.Id || mine[i].Username != w.name || mine[i].Game != w.game || mine[i].Net != w.net) {
+			t.Errorf("win %d = %+v, want %s %s +%d", i, mine[i], w.name, w.game, w.net)
+		}
+	}
+}

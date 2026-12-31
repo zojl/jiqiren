@@ -1241,6 +1241,8 @@ table.roulette-history td:nth-child(2) { white-space: normal; }
 }
 .slots-result { min-height: 1.6em; margin-top: 8px; font-size: 1.3em; }
 .slots-mini { line-height: 1.15; }
+tr.casino-me td { color: var(--accent); }
+table.casino-top td:first-child { width: 2em; color: var(--dim); }
 table.roulette-history td.slots-mini { white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .slots-strips { overflow-wrap: anywhere; line-height: 1.6; }
