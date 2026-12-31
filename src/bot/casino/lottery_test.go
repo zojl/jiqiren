@@ -85,6 +85,31 @@ func TestTicketCellsMatchThePrize(t *testing.T) {
 	}
 }
 
+func TestTicketClientSeed(t *testing.T) {
+	if (TicketClientSeed("abc", 0) != "abc" || TicketClientSeed("abc", 1) != "abc#1" || TicketClientSeed("abc", 5) != "abc#5") {
+		t.Fatal("ticket client seeds")
+	}
+
+	// The first ticket of a purchase is exactly a single ticket on that seed.
+	if (DrawTicket(vectorServerSeed, TicketClientSeed("hello", 0)).Number != 222) {
+		t.Fatal("first ticket must use the client seed as is")
+	}
+	if (DrawTicket(vectorServerSeed, TicketClientSeed("hello", 1)) == DrawTicket(vectorServerSeed, "hello")) {
+		t.Fatal("the second ticket must differ from the first")
+	}
+}
+
+func TestValidTicketCount(t *testing.T) {
+	for count := 1; count <= MaxTicketsPerPurchase; count++ {
+		if (ValidTicketCount(count) != nil) {
+			t.Fatalf("%d tickets refused", count)
+		}
+	}
+	if (ValidTicketCount(0) == nil || ValidTicketCount(7) == nil || ValidTicketCount(-1) == nil) {
+		t.Fatal("bad counts accepted")
+	}
+}
+
 func TestValidTicketPrice(t *testing.T) {
 	if (ValidTicketPrice(1) != nil || ValidTicketPrice(maxTicketPrice) != nil) {
 		t.Fatal("valid prices refused")

@@ -759,11 +759,11 @@ func TestLotteryTicketIsVerifiableAndSettled(t *testing.T) {
 		t.Fatal("the lottery must have its own seed")
 	}
 
-	result, err := repository.BuyLotteryTicket(user.Id, shown, "my seed", 100)
+	result, err := repository.BuyLotteryTickets(user.Id, shown, "my seed", 100, 1)
 	if (err != nil) {
 		t.Fatal(err)
 	}
-	ticket := result.Ticket
+	ticket := result.Tickets[0]
 	drawn := casino.DrawTicket(ticket.ServerSeed, "my seed")
 	if (casino.ServerSeedHash(ticket.ServerSeed) != shown || ticket.Number != drawn.Number || ticket.Cells != string(drawn.Cells[:])) {
 		t.Fatal("the revealed seed must match the shown hash and give the stored ticket")
@@ -783,13 +783,13 @@ func TestLotteryTicketIsVerifiableAndSettled(t *testing.T) {
 func TestLotteryRefusalKeepsTheSeed(t *testing.T) {
 	user := fundedUser(t, 99)
 	shown, _ := repository.PendingLotterySeedHash(user.Id)
-	if _, err := repository.BuyLotteryTicket(user.Id, shown, "seed", 100); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+	if _, err := repository.BuyLotteryTickets(user.Id, shown, "seed", 100, 1); (!errors.Is(err, repository.ErrInsufficientFunds)) {
 		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
 	}
 	if after, _ := repository.PendingLotterySeedHash(user.Id); (after != shown) {
 		t.Fatal("a refused purchase must not replace the seed")
 	}
-	if _, err := repository.BuyLotteryTicket(user.Id, strings.Repeat("0", 64), "seed", 1); (!errors.Is(err, repository.ErrSeedChanged)) {
+	if _, err := repository.BuyLotteryTickets(user.Id, strings.Repeat("0", 64), "seed", 1, 1); (!errors.Is(err, repository.ErrSeedChanged)) {
 		t.Fatalf("stale hash: err = %v", err)
 	}
 	assertLedgerMatches(t, user, 99)
@@ -805,12 +805,12 @@ func TestConcurrentRepeatedTicketIsBoughtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			result, err := repository.BuyLotteryTicket(user.Id, shown, "seed", 50)
+			result, err := repository.BuyLotteryTickets(user.Id, shown, "seed", 50, 1)
 			if (err != nil) {
 				t.Error(err)
 				return
 			}
-			ids <- result.Ticket.Id
+			ids <- result.Tickets[0].Id
 		}()
 	}
 	wg.Wait()
@@ -841,7 +841,7 @@ func TestConcurrentTicketsNeverOverdraw(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				_, err = repository.BuyLotteryTicket(user.Id, shown, "seed", 50)
+				_, err = repository.BuyLotteryTickets(user.Id, shown, "seed", 50, 1)
 				if (err == nil || errors.Is(err, repository.ErrInsufficientFunds)) {
 					return
 				}
@@ -980,5 +980,60 @@ func TestTopCasinoWins(t *testing.T) {
 		if (mine[i].UserId != w.user.Id || mine[i].Username != w.name || mine[i].Game != w.game || mine[i].Net != w.net) {
 			t.Errorf("win %d = %+v, want %s %s +%d", i, mine[i], w.name, w.game, w.net)
 		}
+	}
+}
+
+func TestLotteryBatchIsVerifiableAndSettled(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, _ := repository.PendingLotterySeedHash(user.Id)
+
+	result, err := repository.BuyLotteryTickets(user.Id, shown, "batch", 25, 6)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	if (len(result.Tickets) != 6) {
+		t.Fatalf("%d tickets", len(result.Tickets))
+	}
+
+	var payouts int64
+	for i, ticket := range result.Tickets {
+		drawn := casino.DrawTicket(ticket.ServerSeed, casino.TicketClientSeed("batch", i))
+		if (ticket.BatchIndex != i || ticket.ServerSeedHash != shown || ticket.Number != drawn.Number || ticket.Cells != string(drawn.Cells[:])) {
+			t.Fatalf("ticket %d = %+v does not follow from the seeds", i, ticket)
+		}
+		if (ticket.Payout != drawn.Multiplier*25) {
+			t.Fatalf("ticket %d payout %d", i, ticket.Payout)
+		}
+		payouts += ticket.Payout
+	}
+	assertLedgerMatches(t, user, 1000-6*25+payouts)
+
+	// A repeat of the purchase gets the same six tickets back.
+	again, err := repository.BuyLotteryTickets(user.Id, shown, "batch", 25, 6)
+	if (err != nil || !again.Replayed || len(again.Tickets) != 6 || again.Tickets[3].Id != result.Tickets[3].Id) {
+		t.Fatalf("replay: %+v, err = %v", again, err)
+	}
+	assertLedgerMatches(t, user, 1000-6*25+payouts)
+}
+
+// Every price is debited before any prize is paid: with money for five
+// tickets out of six, none is bought — even if the first one would win.
+func TestLotteryBatchNeedsMoneyForEveryTicket(t *testing.T) {
+	user := fundedUser(t, 5*100+99)
+	shown, _ := repository.PendingLotterySeedHash(user.Id)
+
+	if _, err := repository.BuyLotteryTickets(user.Id, shown, "batch", 100, 6); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+	if after, _ := repository.PendingLotterySeedHash(user.Id); (after != shown) {
+		t.Fatal("a refused purchase must not replace the seed")
+	}
+	if tickets, _ := repository.FindLotteryTickets(user.Id, 10); (len(tickets) != 0) {
+		t.Fatalf("%d tickets stored after a refusal", len(tickets))
+	}
+	assertLedgerMatches(t, user, 599)
+
+	if _, err := repository.BuyLotteryTickets(user.Id, shown, "batch", 100, 7); (err == nil) {
+		t.Fatal("seven tickets at once must be refused")
 	}
 }

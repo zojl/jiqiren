@@ -127,13 +127,17 @@ type CasinoLotterySeed struct {
 }
 
 // CasinoLotteryTicket is one bought ticket, verifiable like a spin.
-// Cells are the nine symbols, row by row ("CJXBBBDZZ").
+// Cells are the nine symbols, row by row ("CJXBBBDZZ"). Tickets bought
+// together share the server seed; BatchIndex is the ticket's place in
+// that purchase (0…5), and it's drawn with
+// casino.TicketClientSeed(ClientSeed, BatchIndex).
 type CasinoLotteryTicket struct {
 	Id uint `gorm:"primaryKey"`
 	UserId uint `gorm:"not null;index:idx_casino_lottery_tickets_user_created,priority:1"`
 	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
 	ServerSeed string `gorm:"not null;size:64"`
-	ServerSeedHash string `gorm:"not null;size:64;uniqueIndex"`
+	ServerSeedHash string `gorm:"not null;size:64;uniqueIndex:idx_casino_lottery_tickets_seed_index,priority:1"`
+	BatchIndex int `gorm:"not null;default:0;uniqueIndex:idx_casino_lottery_tickets_seed_index,priority:2"`
 	ClientSeed string `gorm:"not null;size:256"`
 	Number int `gorm:"not null"`
 	Cells string `gorm:"not null;size:9"`

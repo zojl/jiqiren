@@ -1253,8 +1253,13 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 
 /* Instant lottery */
 .lottery-machine { margin: 16px 0; }
+.lottery-tickets { display: flex; flex-wrap: wrap; gap: 12px; --lottery-cell: 76px; }
+.lottery-tickets.lottery-many { --lottery-cell: 52px; }
+.lottery-ticket-win { border-color: var(--accent); }
+.lottery-counts { display: inline-flex; gap: 4px; }
+.lottery-count { min-width: 2.2em; }
+.lottery-count.selected { border-color: var(--accent); color: var(--accent); }
 .lottery-ticket {
-  --lottery-cell: 76px;
   position: relative;
   width: max-content;
   max-width: 100%;
@@ -1291,5 +1296,6 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 }
 
 @media (max-width: 600px) {
-  .lottery-ticket { --lottery-cell: 64px; }
+  .lottery-tickets { --lottery-cell: 64px; gap: 8px; }
+  .lottery-tickets.lottery-many { --lottery-cell: 44px; }
 }

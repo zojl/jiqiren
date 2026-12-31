@@ -1,6 +1,9 @@
 package casino
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+)
 
 // Instant lottery ticket: nine cells under a scratch-off layer. Three of
 // the same symbol win that symbol's prize; a ticket holds at most one
@@ -57,6 +60,31 @@ func ValidTicketPrice(price int64) error {
 	}
 
 	return nil
+}
+
+// Up to six tickets can be bought at once, all on the one server seed
+// whose hash the player saw: ticket i of a purchase is drawn with the
+// client seed TicketClientSeed(clientSeed, i).
+const MaxTicketsPerPurchase = 6
+
+var ErrBadTicketCount = errors.New("билетов за раз — от 1 до 6")
+
+func ValidTicketCount(count int) error {
+	if (count < 1 || count > MaxTicketsPerPurchase) {
+		return ErrBadTicketCount
+	}
+
+	return nil
+}
+
+// TicketClientSeed is the client seed ticket i of a purchase is drawn
+// with: the player's own for the first ticket, then seed#1, seed#2, …
+func TicketClientSeed(clientSeed string, index int) string {
+	if (index == 0) {
+		return clientSeed
+	}
+
+	return clientSeed + "#" + strconv.Itoa(index)
 }
 
 func TicketNumber(serverSeed string, clientSeed string) int {

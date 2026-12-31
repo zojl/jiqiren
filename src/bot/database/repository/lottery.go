@@ -15,31 +15,39 @@ func PendingLotterySeedHash(userId uint) (string, error) {
 	return pendingSeedHash(lotterySeedsTable, userId)
 }
 
-type LotteryTicketResult struct {
-	Ticket model.CasinoLotteryTicket
+type LotteryPurchaseResult struct {
+	// Tickets in purchase order (BatchIndex 0, 1, …).
+	Tickets []model.CasinoLotteryTicket
 	Balance int64
 	NextSeedHash string
-	// Replayed — this exact ticket had already been bought (a repeated
+	// Replayed — this exact purchase had already been made (a repeated
 	// request); nothing was charged again.
 	Replayed bool
 }
 
-// BuyLotteryTicket buys one ticket at price on the seed whose hash the
-// player was shown — the same single locked transaction as the other
-// games: take the seed, draw the ticket, debit the price, pay the prize,
-// store the ticket with the revealed seed, replace the seed. Any failure
-// leaves the seed as it was; repeating a bought shownHash replays that
-// ticket.
-func BuyLotteryTicket(userId uint, shownHash string, clientSeed string, price int64) (*LotteryTicketResult, error) {
+// BuyLotteryTickets buys count tickets (1–6) at price each on the seed
+// whose hash the player was shown, all in one locked transaction: take
+// the seed, draw ticket i with casino.TicketClientSeed(clientSeed, i),
+// debit every price, then pay the prizes, store the tickets with the
+// revealed seed and replace the seed.
+//
+// All prices are debited before any prize is paid, so a win can't fund
+// the rest of the same purchase — without money for all of them, none is
+// bought. Any failure leaves the seed as it was; repeating a bought
+// shownHash replays that purchase.
+func BuyLotteryTickets(userId uint, shownHash string, clientSeed string, price int64, count int) (*LotteryPurchaseResult, error) {
 	if (!casino.ValidClientSeed(clientSeed)) {
 		return nil, errors.New("casino: invalid client seed")
 	}
 	if err := casino.ValidTicketPrice(price); (err != nil) {
 		return nil, err
 	}
+	if err := casino.ValidTicketCount(count); (err != nil) {
+		return nil, err
+	}
 
 	db := database.GetDb()
-	result := LotteryTicketResult{}
+	result := LotteryPurchaseResult{}
 
 	err := db.Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, userId); (err != nil) {
@@ -47,11 +55,11 @@ func BuyLotteryTicket(userId uint, shownHash string, clientSeed string, price in
 		}
 
 		bought := []model.CasinoLotteryTicket{}
-		if err := tx.Where("user_id = ? AND server_seed_hash = ?", userId, shownHash).Limit(1).Find(&bought).Error; (err != nil) {
+		if err := tx.Where("user_id = ? AND server_seed_hash = ?", userId, shownHash).Order("batch_index").Find(&bought).Error; (err != nil) {
 			return err
 		}
 		if (len(bought) > 0) {
-			result.Ticket = bought[0]
+			result.Tickets = bought
 			result.Replayed = true
 			return nil
 		}
@@ -61,28 +69,34 @@ func BuyLotteryTicket(userId uint, shownHash string, clientSeed string, price in
 			return err
 		}
 
-		drawn := casino.DrawTicket(serverSeed, clientSeed)
-		ticket := model.CasinoLotteryTicket{
-			UserId: userId,
-			ServerSeed: serverSeed,
-			ServerSeedHash: shownHash,
-			ClientSeed: clientSeed,
-			Number: drawn.Number,
-			Cells: string(drawn.Cells[:]),
-			Price: price,
-			Payout: drawn.Multiplier * price,
-		}
-		if err := tx.Create(&ticket).Error; (err != nil) {
-			return err
-		}
-
-		if _, err := casinoDebit(tx, userId, price, model.CasinoKindLotteryBet, &ticket.Id, fmt.Sprintf("lottery:%d:bet", ticket.Id)); (err != nil) {
-			return err
-		}
-
-		if (ticket.Payout > 0) {
-			if _, err := casinoCredit(tx, userId, ticket.Payout, model.CasinoKindLotteryWin, &ticket.Id, fmt.Sprintf("lottery:%d:win", ticket.Id)); (err != nil) {
+		tickets := make([]model.CasinoLotteryTicket, 0, count)
+		for index := 0; index < count; index++ {
+			drawn := casino.DrawTicket(serverSeed, casino.TicketClientSeed(clientSeed, index))
+			ticket := model.CasinoLotteryTicket{
+				UserId: userId,
+				ServerSeed: serverSeed,
+				ServerSeedHash: shownHash,
+				BatchIndex: index,
+				ClientSeed: clientSeed,
+				Number: drawn.Number,
+				Cells: string(drawn.Cells[:]),
+				Price: price,
+				Payout: drawn.Multiplier * price,
+			}
+			if err := tx.Create(&ticket).Error; (err != nil) {
 				return err
+			}
+			if _, err := casinoDebit(tx, userId, price, model.CasinoKindLotteryBet, &ticket.Id, fmt.Sprintf("lottery:%d:bet", ticket.Id)); (err != nil) {
+				return err
+			}
+			tickets = append(tickets, ticket)
+		}
+
+		for _, ticket := range tickets {
+			if (ticket.Payout > 0) {
+				if _, err := casinoCredit(tx, userId, ticket.Payout, model.CasinoKindLotteryWin, &ticket.Id, fmt.Sprintf("lottery:%d:win", ticket.Id)); (err != nil) {
+					return err
+				}
 			}
 		}
 
@@ -90,7 +104,7 @@ func BuyLotteryTicket(userId uint, shownHash string, clientSeed string, price in
 			return err
 		}
 
-		result.Ticket = ticket
+		result.Tickets = tickets
 		return nil
 	})
 	if (err != nil) {

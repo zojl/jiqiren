@@ -10,9 +10,9 @@ import (
 )
 
 func TestBuildLotteryTicketView(t *testing.T) {
-	ticket := model.CasinoLotteryTicket{Id: 3, Number: 222, Cells: "CJXBBBDZZ", Price: 100, Payout: 300, Created: time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)}
+	ticket := model.CasinoLotteryTicket{Id: 3, BatchIndex: 2, Number: 222, Cells: "CJXBBBDZZ", Price: 100, Payout: 300, Created: time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)}
 	view := buildLotteryTicketView(ticket, "🔱")
-	if (view.Rows != [3]string{"🆒🔱💡", "📦📦📦", "💎🛌🛌"} || view.Win != "📦" || view.Multiplier != 3 || view.Net != "+200" || !view.IsWin) {
+	if (view.Index != 2 || view.Rows != [3]string{"🆒🔱💡", "📦📦📦", "💎🛌🛌"} || view.Win != "📦" || view.Multiplier != 3 || view.Net != "+200" || !view.IsWin) {
 		t.Fatalf("view = %+v", view)
 	}
 
@@ -46,12 +46,14 @@ func TestLotteryTemplate(t *testing.T) {
 		JackpotIcon: "🈵",
 		SymbolsJson: `{"J":"🈵"}`,
 		Prizes: []lotteryPrizeView{{Symbol: "🈵", Multiplier: 1000}, {Symbol: "🛌", Multiplier: 1}},
-		Tickets: []lotteryTicketView{{Id: 2, Number: 222, Letters: "CJXBBBDZZ", Rows: [3]string{"🆒🈵💡", "📦📦📦", "💎🛌🛌"}, ClientSeed: `my "seed"`}},
+		Counts: []int{1, 2, 3, 4, 5, 6},
+		Tickets: []lotteryTicketView{{Id: 2, Index: 4, Number: 222, Letters: "CJXBBBDZZ", Rows: [3]string{"🆒🈵💡", "📦📦📦", "💎🛌🛌"}, ClientSeed: `my "seed"`}},
 	})
 	for _, want := range []string{
 		`<a href="/panel/casino/lottery" class="active">лотерея</a>`,
 		`data-seed-hash="abc123"`, `data-number="222"`, `data-letters="CJXBBBDZZ"`, `data-client-seed="my &#34;seed&#34;"`,
-		`<span class="nowrap">🈵 ×1000</span>`, "🆒🈵💡<br>📦📦📦<br>💎🛌🛌", `class="lottery-foil"`,
+		`<span class="nowrap">🈵 ×1000</span>`, "🆒🈵💡<br>📦📦📦<br>💎🛌🛌", `data-index="4"`,
+		`class="btn lottery-count selected" data-count="1">1</button>`, `data-count="6">6</button>`,
 	} {
 		if (!strings.Contains(page, want)) {
 			t.Errorf("lottery page lacks %q", want)

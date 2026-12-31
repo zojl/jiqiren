@@ -17,6 +17,9 @@ const lotteryHistorySize = 20
 type lotteryTicketView struct {
 	Id uint `json:"id"`
 	Date string `json:"date"`
+	// Index: the ticket's place in its purchase, which its client seed
+	// depends on (casino.TicketClientSeed).
+	Index int `json:"index"`
 	Number int `json:"number"`
 	// Cells: the nine symbols as emoji, row by row; Letters: the same as
 	// the stored letters, which the verifier recomputes.
@@ -40,6 +43,7 @@ func buildLotteryTicketView(ticket model.CasinoLotteryTicket, jackpotIcon string
 	view := lotteryTicketView{
 		Id: ticket.Id,
 		Date: ticket.Created.In(moscow).Format("02.01.2006 15:04:05"),
+		Index: ticket.BatchIndex,
 		Number: ticket.Number,
 		Letters: ticket.Cells,
 		Price: groupThousands(uint64(ticket.Price)),
@@ -81,6 +85,7 @@ type lotteryPageData struct {
 	SymbolsJson string
 	Prizes []lotteryPrizeView
 	Tickets []lotteryTicketView
+	Counts []int
 }
 
 func LotteryPage(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +112,9 @@ func LotteryPage(w http.ResponseWriter, r *http.Request) {
 		BalanceRaw: balance,
 		SeedHash: seedHash,
 		JackpotIcon: jackpotIcon,
+	}
+	for count := 1; count <= casino.MaxTicketsPerPurchase; count++ {
+		data.Counts = append(data.Counts, count)
 	}
 
 	symbols := map[string]string{}
@@ -140,19 +148,20 @@ type lotteryBuyRequest struct {
 	SeedHash string `json:"seedHash"`
 	ClientSeed string `json:"clientSeed"`
 	Price int64 `json:"price"`
+	Count int `json:"count"`
 }
 
 type lotteryBuyResponse struct {
 	Error string `json:"error,omitempty"`
-	Ticket *lotteryTicketView `json:"ticket,omitempty"`
+	Tickets []lotteryTicketView `json:"tickets,omitempty"`
 	Balance string `json:"balance,omitempty"`
 	BalanceRaw int64 `json:"balanceRaw"`
 	NextSeedHash string `json:"nextSeedHash,omitempty"`
 	Replayed bool `json:"replayed,omitempty"`
 }
 
-// LotteryBuy buys a ticket — JSON only, like RouletteSpin. The ticket is
-// settled right away; scratching it off is only how the page shows it.
+// LotteryBuy buys 1–6 tickets — JSON only, like RouletteSpin. They're
+// settled right away; scratching them off is only how the page shows them.
 func LotteryBuy(w http.ResponseWriter, r *http.Request) {
 	user := requireCasino(w, r)
 	if (user == nil) {
@@ -183,12 +192,17 @@ func LotteryBuy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := casino.ValidTicketCount(request.Count); (err != nil) {
+		reply(http.StatusBadRequest, lotteryBuyResponse{Error: err.Error()})
+		return
+	}
+
 	if (!casino.ValidClientSeed(request.ClientSeed)) {
 		reply(http.StatusBadRequest, lotteryBuyResponse{Error: "client seed: 1–64 символа, без пробелов по краям"})
 		return
 	}
 
-	result, err := repository.BuyLotteryTicket(user.Id, request.SeedHash, request.ClientSeed, request.Price)
+	result, err := repository.BuyLotteryTickets(user.Id, request.SeedHash, request.ClientSeed, request.Price, request.Count)
 	switch {
 	case (err == nil):
 	case errors.Is(err, repository.ErrInsufficientFunds):
@@ -199,13 +213,17 @@ func LotteryBuy(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusConflict, lotteryBuyResponse{Error: "Сид обновился — купите ещё раз", NextSeedHash: hash})
 		return
 	default:
-		reply(http.StatusInternalServerError, lotteryBuyResponse{Error: "Не удалось купить билет"})
+		reply(http.StatusInternalServerError, lotteryBuyResponse{Error: "Не удалось купить билеты"})
 		return
 	}
 
-	view := buildLotteryTicketView(result.Ticket, jackpotIconFor(user))
+	jackpotIcon := jackpotIconFor(user)
+	views := make([]lotteryTicketView, 0, len(result.Tickets))
+	for _, ticket := range result.Tickets {
+		views = append(views, buildLotteryTicketView(ticket, jackpotIcon))
+	}
 	reply(http.StatusOK, lotteryBuyResponse{
-		Ticket: &view,
+		Tickets: views,
 		Balance: groupThousands(uint64(result.Balance)),
 		BalanceRaw: result.Balance,
 		NextSeedHash: result.NextSeedHash,

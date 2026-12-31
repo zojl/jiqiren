@@ -126,4 +126,10 @@ func dropObsoleteIndexes(db *gorm.DB) {
 	if err := db.Exec("DROP INDEX IF EXISTS idx_profiles_team_id").Error; (err != nil) {
 		log.Printf("drop obsolete index idx_profiles_team_id: %v", err)
 	}
+
+	// Tickets bought together share a seed; superseded by
+	// idx_casino_lottery_tickets_seed_index (seed hash + place in purchase).
+	if err := db.Exec("DROP INDEX IF EXISTS idx_casino_lottery_tickets_server_seed_hash").Error; (err != nil) {
+		log.Printf("drop obsolete index idx_casino_lottery_tickets_server_seed_hash: %v", err)
+	}
 }

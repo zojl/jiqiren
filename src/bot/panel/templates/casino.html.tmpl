@@ -231,7 +231,7 @@ def stops(server_seed, client_seed):
 {{end}}
 
 {{define "casino_lottery_ticket_row"}}
-<tr data-ticket-id="{{.Id}}" data-server-seed="{{.ServerSeed}}" data-server-seed-hash="{{.ServerSeedHash}}" data-client-seed="{{.ClientSeed}}" data-number="{{.Number}}" data-letters="{{.Letters}}">
+<tr data-ticket-id="{{.Id}}" data-server-seed="{{.ServerSeed}}" data-server-seed-hash="{{.ServerSeedHash}}" data-client-seed="{{.ClientSeed}}" data-index="{{.Index}}" data-number="{{.Number}}" data-letters="{{.Letters}}">
   <td>{{.Date}}</td>
   <td class="slots-mini">{{index .Rows 0}}<br>{{index .Rows 1}}<br>{{index .Rows 2}}</td>
   <td>{{.Price}}</td>
@@ -251,17 +251,14 @@ def stops(server_seed, client_seed):
   </dl>
 
   <div class="lottery-machine">
-    <div class="lottery-ticket">
-      <div class="lottery-grid">
-        <div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div><div class="lottery-cell"></div>
-      </div>
-      <canvas class="lottery-foil" aria-label="защитный слой билета"></canvas>
-    </div>
+    <div class="lottery-tickets" data-field="tickets"></div>
     <div class="slots-result" data-field="result" aria-live="polite"></div>
 
     <div class="roulette-actions">
-      <label class="hint">цена <input type="number" name="price" min="1" step="1" value="10" inputmode="numeric"></label>
-      <button type="button" class="btn roulette-spin" data-action="buy">купить билет</button>
+      <label class="hint">цена билета <input type="number" name="price" min="1" step="1" value="10" inputmode="numeric"></label>
+      <span class="lottery-counts" role="group" aria-label="сколько билетов">{{range .Counts}}<button type="button" class="btn lottery-count{{if eq . 1}} selected{{end}}" data-count="{{.}}">{{.}}</button>{{end}}</span>
+      <span class="hint">итого: <span data-field="total">10</span>💵</span>
+      <button type="button" class="btn roulette-spin" data-action="buy">купить</button>
       <button type="button" class="btn" data-action="reveal" hidden>открыть всё</button>
     </div>
   </div>
@@ -270,7 +267,7 @@ def stops(server_seed, client_seed):
 
   <details class="roulette-fairness">
     <summary>🔐 проверка честности</summary>
-    <p class="hint">До покупки виден хеш серверного сида, после — сам сид. Номер билета 0–9999 — из <code>HMAC-SHA256(серверный сид, client seed)</code> так же, как число в рулетке, только по модулю 10 000. Номера 0 → ×1000, 1–5 → ×200, 6–25 → ×50, 26–125 → ×10, 126–725 → ×3, 726–1725 → ×2, 1726–3325 → ×1, остальные без приза. Раскладка клеток — из <code>HMAC(серверный сид, client seed + ":cells:0")</code>, <code>":cells:1"</code>…: по две штуки каждого символа, кроме выигрышного, выбор 6 (или 9) перестановкой Фишера — Йетса, затем выигрышная тройка и перемешивание всех девяти.</p>
+    <p class="hint">До покупки виден хеш серверного сида, после — сам сид. Номер билета 0–9999 — из <code>HMAC-SHA256(серверный сид, client seed)</code> так же, как число в рулетке, только по модулю 10 000. Номера 0 → ×1000, 1–5 → ×200, 6–25 → ×50, 26–125 → ×10, 126–725 → ×3, 726–1725 → ×2, 1726–3325 → ×1, остальные без приза. Если билетов несколько, они все на одном серверном сиде, а билет № i в покупке (с нуля) считается с client seed <code>seed#i</code> — у первого просто <code>seed</code>. Раскладка клеток — из <code>HMAC(серверный сид, client seed + ":cells:0")</code>, <code>":cells:1"</code>…: по две штуки каждого символа, кроме выигрышного, выбор 6 (или 9) перестановкой Фишера — Йетса, затем выигрышная тройка и перемешивание всех девяти.</p>
 
     <dl class="budget">
       <div class="budget-row"><dt>хеш следующего сида</dt><dd><code class="roulette-hash" data-field="seedHash">{{.SeedHash}}</code></dd></div>
@@ -285,6 +282,7 @@ def stops(server_seed, client_seed):
       <label class="hint">серверный сид <input type="text" name="verifyServerSeed" autocomplete="off" spellcheck="false"></label>
       <label class="hint">хеш до покупки <input type="text" name="verifyServerSeedHash" autocomplete="off" spellcheck="false"></label>
       <label class="hint">client seed <input type="text" name="verifyClientSeed" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">билет в покупке (0–5) <input type="number" name="verifyIndex" min="0" max="5" value="0"></label>
       <label class="hint">номер билета <input type="number" name="verifyNumber" min="0" max="9999"></label>
       <button type="button" class="btn" data-action="verify">проверить</button>
       <div class="roulette-verify-result" data-field="verifyResult" aria-live="polite"></div>
@@ -304,7 +302,9 @@ def below(it, n):
         if v &lt; (2**32 // n) * n:
             return v % n
 PRIZES = [("J",1000,1),("D",200,5),("L",50,20),("C",10,100),("B",3,600),("X",2,1000),("Z",1,1600)]
-def ticket(s, c):
+def ticket(s, c, i=0):  # i — билет в покупке
+    if i:
+        c = f"{c}#{i}"
     num = below(stream(s, lambda b: c if b == 0 else f"{c}:{b}"), 10000)
     up, prize = 0, None
     for sym, mult, cnt in PRIZES:
