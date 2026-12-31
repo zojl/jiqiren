@@ -64,6 +64,7 @@ type cryptoPageData struct {
 	BalanceRaw int64
 	Coins []cryptoCoinView
 	Trades []cryptoTradeView
+	Leverages []int
 }
 
 // formatUSD: "49696.04" → "$49 696.04", digits grouped like money.
@@ -149,6 +150,7 @@ func CryptoPage(w http.ResponseWriter, r *http.Request) {
 		Balance: groupThousands(uint64(balance)),
 		BalanceRaw: balance,
 		Coins: buildCryptoCoinViews(holdings, spotPrice),
+		Leverages: casino.LeverageChoices(),
 	}
 	for _, trade := range trades {
 		data.Trades = append(data.Trades, buildCryptoTradeView(trade))
@@ -295,18 +297,27 @@ type cryptoChartTrade struct {
 	Money string `json:"money"`
 }
 
+type cryptoChartPosition struct {
+	OpenedAt int64 `json:"openedAt"`
+	Entry float64 `json:"entry"`
+	Liquidation float64 `json:"liquidation"`
+	IsLong bool `json:"isLong"`
+	Label string `json:"label"`
+}
+
 type cryptoChartResponse struct {
 	Error string `json:"error,omitempty"`
 	From int64 `json:"from"`
 	To int64 `json:"to"`
 	Points []cryptoChartPoint `json:"points"`
 	Trades []cryptoChartTrade `json:"trades"`
+	Positions []cryptoChartPosition `json:"positions"`
 }
 
 // buildCryptoChart keeps the candles and the player's trades within
 // [from, to], times in milliseconds for the page.
 func buildCryptoChart(history []coinbase.Candle, trades []model.CasinoCryptoTrade, from time.Time, to time.Time) cryptoChartResponse {
-	chart := cryptoChartResponse{From: from.UnixMilli(), To: to.UnixMilli(), Points: []cryptoChartPoint{}, Trades: []cryptoChartTrade{}}
+	chart := cryptoChartResponse{From: from.UnixMilli(), To: to.UnixMilli(), Points: []cryptoChartPoint{}, Trades: []cryptoChartTrade{}, Positions: []cryptoChartPosition{}}
 	for _, candle := range history {
 		if (!candle.Time.Before(from) && !candle.Time.After(to)) {
 			chart.Points = append(chart.Points, cryptoChartPoint{At: candle.Time.UnixMilli(), Price: candle.Close})
@@ -360,5 +371,31 @@ func CryptoChart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	json.NewEncoder(w).Encode(buildCryptoChart(history, trades, from, to))
+	chart := buildCryptoChart(history, trades, from, to)
+	if open, err := repository.FindOpenLeveragePositions(user.Id); (err == nil) {
+		chart.Positions = buildChartPositions(open, symbol, to)
+	}
+
+	json.NewEncoder(w).Encode(chart)
+}
+
+// buildChartPositions: the open leveraged positions in symbol, with their
+// entry and current liquidation level, for the chart.
+func buildChartPositions(open []model.CasinoLeveragePosition, symbol string, now time.Time) []cryptoChartPosition {
+	positions := []cryptoChartPosition{}
+	for _, position := range open {
+		if (position.Symbol != symbol) {
+			continue
+		}
+		view := buildOpenLeverageView(position, nil, now)
+		positions = append(positions, cryptoChartPosition{
+			OpenedAt: view.OpenedAt,
+			Entry: view.EntryUSD,
+			Liquidation: view.LiquidationUSD,
+			IsLong: view.IsLong,
+			Label: view.Side + " ×" + strconv.Itoa(position.Leverage),
+		})
+	}
+
+	return positions
 }

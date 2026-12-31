@@ -2136,6 +2136,7 @@ function casinoSha256Hex(text) {
 
   var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
   var busy = false;
+  document.addEventListener("casino-balance", function (event) { balance = event.detail; });
 
   function requestId() {
     return casinoRandomClientSeed();
@@ -2348,8 +2349,19 @@ function casinoSha256Hex(text) {
 
     var prices = points.map(function (point) { return point.price; });
     chart.trades.forEach(function (trade) { prices.push(trade.price); });
+    var positions = chart.positions || [];
+    positions.forEach(function (position) { prices.push(position.entry); });
     var minValue = Math.min.apply(null, prices);
     var maxValue = Math.max.apply(null, prices);
+    // A liquidation level joins the scale only when it's near: a far one
+    // would flatten the price line, so it shows as a label at the edge.
+    var span = (maxValue - minValue) || maxValue * 0.02;
+    positions.forEach(function (position) {
+      if (position.liquidation >= minValue - span && position.liquidation <= maxValue + span) {
+        minValue = Math.min(minValue, position.liquidation);
+        maxValue = Math.max(maxValue, position.liquidation);
+      }
+    });
     var margin = (maxValue - minValue) * 0.08 || maxValue * 0.01;
     minValue -= margin;
     maxValue += margin;
@@ -2381,6 +2393,20 @@ function casinoSha256Hex(text) {
     chart.trades.forEach(function (trade) {
       if (trade.t >= from && trade.t <= to) {
         parts.push(triangle(scaleX(trade.t), scaleY(trade.price), trade.isBuy, trade.isBuy ? themeAccent : themeWarn));
+      }
+    });
+
+    positions.forEach(function (position) {
+      var x = scaleX(Math.max(from, Math.min(to, position.openedAt)));
+      parts.push('<circle cx="' + x + '" cy="' + scaleY(position.entry) + '" r="5" fill="none" stroke="' + themeAccent + '" stroke-width="2" />');
+      var label = "💥 " + position.label + " " + usd(position.liquidation);
+      if (position.liquidation >= minValue && position.liquidation <= maxValue) {
+        var ly = scaleY(position.liquidation);
+        parts.push('<line x1="' + padding.left + '" y1="' + ly + '" x2="' + (width - padding.right) + '" y2="' + ly + '" stroke="' + themeDanger + '" stroke-dasharray="6,4" opacity="0.8" />');
+        parts.push('<text x="' + (width - padding.right - 4) + '" y="' + (ly - 4) + '" text-anchor="end" font-size="11" fill="' + themeDanger + '">' + label + "</text>");
+      } else {
+        var above = position.liquidation > maxValue;
+        parts.push('<text x="' + (width - padding.right - 4) + '" y="' + (above ? padding.top + 10 : height - padding.bottom - 4) + '" text-anchor="end" font-size="11" fill="' + themeDanger + '">' + label + (above ? " ↑" : " ↓") + "</text>");
       }
     });
 
@@ -2512,4 +2538,185 @@ function casinoSha256Hex(text) {
   });
 
   load();
+})();
+
+// Leveraged positions: open, watch and close them. Opening and closing go
+// at a price the server fetches right then; the list refreshes every 5 s
+// while the page is open.
+(function () {
+  var root = document.querySelector("[data-leverage]");
+  if (!root) {
+    return;
+  }
+  var page = document.querySelector("[data-crypto]");
+
+  var symbol = root.querySelector("[data-leverage-symbol]").getAttribute("data-leverage-symbol");
+  var side = "long";
+  var leverage = 2;
+  var busy = false;
+
+  var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
+  var marginInput = root.querySelector('input[name="margin"]');
+  var openButton = root.querySelector('[data-action="open"]');
+
+  function margin() {
+    var value = parseInt(marginInput.value, 10);
+    return value >= 1 ? value : 0;
+  }
+
+  function renderForm() {
+    var notional = margin() * leverage;
+    field("notional").textContent = casinoGroupThousands(notional);
+    field("fee").textContent = casinoGroupThousands(Math.ceil(notional / 1000));
+    openButton.disabled = busy || margin() === 0;
+  }
+
+  function choose(attribute, value) {
+    root.querySelectorAll("[" + attribute + "]").forEach(function (button) {
+      button.classList.toggle("selected", button.getAttribute(attribute) === String(value));
+    });
+  }
+
+  function cell(row, text, className) {
+    var td = document.createElement("td");
+    if (className) {
+      td.className = className;
+    }
+    if (text !== null) {
+      td.textContent = text;
+    }
+    row.appendChild(td);
+    return td;
+  }
+
+  function positionLabel(position) {
+    return (position.isLong ? "▲ " : "▼ ") + position.side + " " + position.symbol + " ×" + position.leverage;
+  }
+
+  function renderList(json) {
+    var open = field("openPositions");
+    open.textContent = "";
+    json.open.forEach(function (position) {
+      var row = document.createElement("tr");
+      cell(row, positionLabel(position), "nowrap");
+      cell(row, position.margin + "💵");
+      cell(row, position.entry);
+      cell(row, position.current || "—");
+      cell(row, position.liquidation, "casino-debit");
+      cell(row, position.pnl ? position.pnl + "💵 " + position.pnlPercent : "—", position.isProfit ? "casino-credit" : "casino-debit");
+      var close = document.createElement("button");
+      close.type = "button";
+      close.className = "btn";
+      close.textContent = "закрыть";
+      close.addEventListener("click", function () { closePosition(position.id, close); });
+      cell(row, null).appendChild(close);
+      open.appendChild(row);
+    });
+    field("noOpen").hidden = json.open.length > 0;
+
+    var closed = field("closedPositions");
+    closed.textContent = "";
+    json.history.forEach(function (position) {
+      var row = document.createElement("tr");
+      cell(row, positionLabel(position), "nowrap");
+      cell(row, position.margin + "💵");
+      cell(row, position.entry + " → " + position.exit, "nowrap");
+      cell(row, position.pnl + "💵 " + position.pnlPercent, position.isProfit ? "casino-credit" : "casino-debit");
+      cell(row, position.status === "ликвидирована" ? "💥 " + position.status : position.status);
+      cell(row, position.closed);
+      closed.appendChild(row);
+    });
+    field("noClosed").hidden = json.history.length > 0;
+  }
+
+  function refresh() {
+    return fetch(root.getAttribute("data-list-url"), { credentials: "same-origin" })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (!json.error) {
+          renderList(json);
+        }
+      })
+      .catch(function () {});
+  }
+
+  function settled(json, flash) {
+    casinoShowBalance(page, json.balanceRaw, flash);
+    document.dispatchEvent(new CustomEvent("casino-balance", { detail: json.balanceRaw }));
+    document.dispatchEvent(new CustomEvent("casino-crypto-trade", { detail: json.position.symbol }));
+    return refresh();
+  }
+
+  function post(url, body) {
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (json.error) {
+          throw new Error(json.error);
+        }
+        return json;
+      });
+  }
+
+  function closePosition(id, button) {
+    button.disabled = true;
+    post(root.getAttribute("data-close-url"), { positionId: id })
+      .then(function (json) { return settled(json, json.position.isProfit ? "win" : "loss"); })
+      .catch(function (error) {
+        button.disabled = false;
+        showErrorPopup(error && error.message ? error.message : "Не удалось закрыть позицию");
+        refresh();
+      });
+  }
+
+  openButton.addEventListener("click", function () {
+    if (busy || margin() === 0) {
+      return;
+    }
+    busy = true;
+    renderForm();
+    post(root.getAttribute("data-open-url"), { requestId: casinoRandomClientSeed(), symbol: symbol, side: side, leverage: leverage, margin: margin() })
+      .then(function (json) { return settled(json, "loss"); })
+      .catch(function (error) {
+        showErrorPopup(error && error.message ? error.message : "Не удалось открыть позицию");
+      })
+      .then(function () {
+        busy = false;
+        renderForm();
+      });
+  });
+
+  root.querySelectorAll("[data-leverage-symbol]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      symbol = button.getAttribute("data-leverage-symbol");
+      choose("data-leverage-symbol", symbol);
+    });
+  });
+  root.querySelectorAll("[data-leverage-side]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      side = button.getAttribute("data-leverage-side");
+      choose("data-leverage-side", side);
+    });
+  });
+  root.querySelectorAll("[data-leverage]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      leverage = parseInt(button.getAttribute("data-leverage"), 10);
+      choose("data-leverage", leverage);
+      renderForm();
+    });
+  });
+  marginInput.addEventListener("input", renderForm);
+
+  renderForm();
+  refresh();
+  setInterval(function () {
+    if (!document.hidden) {
+      refresh();
+    }
+  }, 5000);
 })();

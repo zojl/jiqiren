@@ -375,6 +375,22 @@ def ticket(s, c, i=0):  # i — билет в покупке
 <p class="hint">За последние сутки выигрышей не было.</p>
 {{end}}
 
+<h2>сделки с плечом за сутки</h2>
+{{if .Leverage}}
+<div class="table-scroll">
+<table class="list casino-top">
+<thead><tr><th>#</th><th>игрок</th><th>прибыль</th><th>позиция</th><th>когда</th></tr></thead>
+<tbody>
+{{range .Leverage}}
+<tr{{if .IsMe}} class="casino-me"{{end}}><td>{{.Place}}</td><td>{{.Name}}</td><td class="casino-credit">{{.Net}}💵</td><td class="nowrap">{{.Position}}</td><td>{{.Time}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="hint">За последние сутки прибыльных сделок с плечом не было.</p>
+{{end}}
+
 {{range .Holders}}
 <h2>держатели {{.Symbol}}</h2>
 {{if .Rows}}
@@ -438,7 +454,39 @@ def ticket(s, c, i=0):  # i — билет в покупке
       <svg class="budget-chart-svg" viewBox="0 0 760 280" preserveAspectRatio="none"><text x="380" y="140" text-anchor="middle" fill="currentColor" opacity="0.6">загрузка…</text></svg>
       <div class="budget-chart-tooltip" hidden></div>
     </div>
-    <p class="hint">▲ ваши покупки, ▼ продажи.</p>
+    <p class="hint">▲ ваши покупки, ▼ продажи, ○ вход в позицию с плечом, 💥 её ликвидация.</p>
+  </section>
+
+  <section class="leverage" data-leverage data-list-url="/panel/casino/crypto/leverage" data-open-url="/panel/casino/crypto/leverage/open" data-close-url="/panel/casino/crypto/leverage/close">
+    <h2>сделки с плечом</h2>
+    <div class="roulette-actions">
+      <span class="lottery-counts" role="group" aria-label="монета">{{range $i, $c := .Coins}}<button type="button" class="btn lottery-count{{if eq $i 0}} selected{{end}}" data-leverage-symbol="{{$c.Symbol}}">{{$c.Symbol}}</button>{{end}}</span>
+      <span class="lottery-counts" role="group" aria-label="направление"><button type="button" class="btn lottery-count selected" data-leverage-side="long">▲ лонг</button><button type="button" class="btn lottery-count" data-leverage-side="short">▼ шорт</button></span>
+      <span class="lottery-counts" role="group" aria-label="плечо">{{range .Leverages}}<button type="button" class="btn lottery-count{{if eq . 2}} selected{{end}}" data-leverage="{{.}}">×{{.}}</button>{{end}}</span>
+    </div>
+    <div class="roulette-actions">
+      <label class="hint">залог <input type="number" name="margin" min="1" step="1" value="100" inputmode="numeric"></label>
+      <span class="hint">позиция: <span data-field="notional">200</span>💵 · комиссия <span data-field="fee">1</span>💵</span>
+      <button type="button" class="btn" data-action="open">открыть</button>
+    </div>
+    <p class="hint">Лонг зарабатывает на росте, шорт — на падении; плечо умножает и прибыль, и убыток. Когда убыток съедает залог, позиция ликвидируется — больше залога потерять нельзя. Комиссия 0,1% от позиции на открытие и закрытие, удержание — 0,01% от позиции в час.</p>
+
+    <div class="table-scroll">
+    <table class="list roulette-history">
+    <thead><tr><th>позиция</th><th>залог</th><th>вход</th><th>сейчас</th><th>ликвидация</th><th>прибыль</th><th></th></tr></thead>
+    <tbody data-field="openPositions"></tbody>
+    </table>
+    </div>
+    <p class="hint" data-field="noOpen">Открытых позиций нет.</p>
+
+    <h3>закрытые</h3>
+    <div class="table-scroll">
+    <table class="list roulette-history">
+    <thead><tr><th>позиция</th><th>залог</th><th>вход → выход</th><th>итог</th><th></th><th>закрыта</th></tr></thead>
+    <tbody data-field="closedPositions"></tbody>
+    </table>
+    </div>
+    <p class="hint" data-field="noClosed">Закрытых позиций пока нет.</p>
   </section>
 
   <h2>последние сделки</h2>

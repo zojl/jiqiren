@@ -75,6 +75,26 @@ func SpotPrice(symbol string) (Price, error) {
 	return price, err
 }
 
+// FreshSpotPrice fetches symbol's price right now, skipping the cache
+// (and refreshing it) — for leveraged trades, where even a few seconds of
+// lag would be multiplied by the leverage.
+func FreshSpotPrice(symbol string) (Price, error) {
+	if (!casino.IsCryptoSymbol(symbol)) {
+		return Price{}, fmt.Errorf("coinbase: unknown symbol %q", symbol)
+	}
+
+	price, err := fetch(symbol)
+	if (err != nil) {
+		return Price{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+
+	cacheMutex.Lock()
+	cache[symbol] = cached{price: price, at: time.Now()}
+	cacheMutex.Unlock()
+
+	return price, nil
+}
+
 func fetch(symbol string) (Price, error) {
 	response, err := httpClient.Get(baseURL + symbol + "-USD/spot")
 	if (err != nil) {

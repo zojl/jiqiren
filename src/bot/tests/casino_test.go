@@ -20,6 +20,8 @@ import (
 	"jiqiren/bot/database"
 	"jiqiren/bot/database/model"
 	"jiqiren/bot/database/repository"
+	"jiqiren/bot/external/coinbase"
+	"jiqiren/bot/scheduler"
 )
 
 var msk = time.FixedZone("MSK", 3*60*60)
@@ -1224,5 +1226,172 @@ func TestTopCryptoHolders(t *testing.T) {
 				t.Fatal("a TON holder listed among ETH holders")
 			}
 		}
+	}
+}
+
+func openLong(t *testing.T, user model.User, margin int64, leverage int, entry string) model.CasinoLeveragePosition {
+	t.Helper()
+	result, err := repository.OpenLeveragePosition(user.Id, requestId(t, "open"), "BTC", casino.LeverageLong, leverage, margin, usd(t, entry), entry)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	return result.Position
+}
+
+func TestLeverageOpenAndClose(t *testing.T) {
+	user := fundedUser(t, 5000)
+	position := openLong(t, user, 1000, 10, "50000")
+	if (position.Notional != 10000 || position.OpenFee != 10 || position.Status != model.LeverageStatusOpen) {
+		t.Fatalf("position = %+v", position)
+	}
+	assertLedgerMatches(t, user, 5000-1010)
+
+	// +3% at ×10: payout = 1000 + 300 − funding − 10 closing fee.
+	closedAt := position.Opened.Add(time.Hour)
+	result, err := repository.CloseLeveragePosition(user.Id, position.Id, usd(t, "51500"), "51500", closedAt)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	if (result.Position.Status != model.LeverageStatusClosed || result.Position.Payout != 1289 || result.Position.Funding != 1 || result.Position.CloseFee != 10) {
+		t.Fatalf("closed = %+v", result.Position)
+	}
+	assertLedgerMatches(t, user, 5000-1010+1289)
+
+	if _, err := repository.CloseLeveragePosition(user.Id, position.Id, usd(t, "60000"), "60000", closedAt); (!errors.Is(err, repository.ErrPositionNotOpen)) {
+		t.Fatalf("closing twice: err = %v", err)
+	}
+	assertLedgerMatches(t, user, 5000-1010+1289)
+}
+
+func TestLeverageRefusals(t *testing.T) {
+	user := fundedUser(t, 1000)
+	// Margin 1000 + fee 10 > balance 1000.
+	if _, err := repository.OpenLeveragePosition(user.Id, requestId(t, "open"), "BTC", casino.LeverageLong, 10, 1000, usd(t, "50000"), "50000"); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+	if _, err := repository.OpenLeveragePosition(user.Id, requestId(t, "open"), "BTC", casino.LeverageLong, 3, 100, usd(t, "50000"), "50000"); (err == nil) {
+		t.Fatal("×3 accepted")
+	}
+	other := fundedUser(t, 1000)
+	position := openLong(t, other, 100, 2, "50000")
+	if _, err := repository.CloseLeveragePosition(user.Id, position.Id, usd(t, "50000"), "50000", time.Now()); (!errors.Is(err, repository.ErrPositionNotOpen)) {
+		t.Fatalf("closing someone else's position: err = %v", err)
+	}
+	assertLedgerMatches(t, user, 1000)
+}
+
+func TestLeverageRepeatedOpenIsOnce(t *testing.T) {
+	user := fundedUser(t, 5000)
+	id := requestId(t, "double-open")
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := repository.OpenLeveragePosition(user.Id, id, "ETH", casino.LeverageShort, 5, 200, usd(t, "1611.26"), "1611.26"); (err != nil) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	open, _ := repository.FindOpenLeveragePositions(user.Id)
+	if (len(open) != 1) {
+		t.Fatalf("%d positions for one request", len(open))
+	}
+	assertLedgerMatches(t, user, 5000-200-1)
+}
+
+// The liquidation check closes only what's under water — and a manual close
+// racing a liquidation settles the position exactly once.
+func TestLeverageLiquidation(t *testing.T) {
+	user := fundedUser(t, 10000)
+	risky := openLong(t, user, 1000, 10, "50000")
+	safe := openLong(t, user, 1000, 2, "50000")
+	now := time.Now()
+
+	// Down 5%: ×10 is still above its line (45 050), nothing happens.
+	price := func(symbol string) (coinbase.Price, error) {
+		return coinbase.Price{Symbol: symbol, USD: usd(t, "47500"), Text: "47500"}, nil
+	}
+	scheduler.CheckLiquidations(now, price)
+	open, _ := repository.FindOpenLeveragePositions(user.Id)
+	if (len(open) != 2) {
+		t.Fatalf("%d open after −5%%, want 2", len(open))
+	}
+
+	// Down 20% at once, far past the line: ×10 goes, its margin and nothing
+	// more is lost; ×2 survives.
+	crash := func(symbol string) (coinbase.Price, error) {
+		return coinbase.Price{Symbol: symbol, USD: usd(t, "40000"), Text: "40000"}, nil
+	}
+	scheduler.CheckLiquidations(now, crash)
+	open, _ = repository.FindOpenLeveragePositions(user.Id)
+	if (len(open) != 1 || open[0].Id != safe.Id) {
+		t.Fatalf("open after the crash: %+v", open)
+	}
+	closed, _ := repository.FindClosedLeveragePositions(user.Id, 10)
+	if (len(closed) != 1 || closed[0].Id != risky.Id || closed[0].Status != model.LeverageStatusLiquidated || closed[0].Payout != 0) {
+		t.Fatalf("closed = %+v", closed)
+	}
+	assertLedgerMatches(t, user, 10000-2*1000-10-2)
+
+	// A failing price source liquidates nothing.
+	if scheduler.CheckLiquidations(now, func(string) (coinbase.Price, error) { return coinbase.Price{}, coinbase.ErrUnavailable }) != 0 {
+		t.Fatal("no price, no liquidation")
+	}
+
+	// Close and liquidate the ×2 at once, at a price under its line.
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		repository.CloseLeveragePosition(user.Id, safe.Id, usd(t, "20000"), "20000", now)
+	}()
+	go func() {
+		defer wg.Done()
+		repository.LiquidateLeveragePosition(user.Id, safe.Id, usd(t, "20000"), "20000", now)
+	}()
+	wg.Wait()
+
+	closed, _ = repository.FindClosedLeveragePositions(user.Id, 10)
+	if (len(closed) != 2 || closed[0].Status != model.LeverageStatusLiquidated) {
+		t.Fatalf("closed = %+v", closed)
+	}
+	var credits int64
+	database.GetDb().Model(&model.CasinoLedgerEntry{}).Where("ref_id = ? AND kind LIKE 'leverage_close:%'", safe.Id).Count(&credits)
+	if (credits != 0) {
+		t.Fatal("a liquidated position pays nothing")
+	}
+	assertLedgerMatches(t, user, 10000-2*1000-10-2)
+}
+
+func TestTopLeverageWins(t *testing.T) {
+	user := namedFundedUser(t, "Spekulyant", 100_000)
+	winner := openLong(t, user, 50_000, 10, "50000")
+	loser := openLong(t, user, 1_000, 10, "50000")
+	if _, err := repository.CloseLeveragePosition(user.Id, winner.Id, usd(t, "60000"), "60000", time.Now()); (err != nil) {
+		t.Fatal(err)
+	}
+	if _, err := repository.CloseLeveragePosition(user.Id, loser.Id, usd(t, "49000"), "49000", time.Now()); (err != nil) {
+		t.Fatal(err)
+	}
+
+	rows, err := repository.FindTopLeverageWins(time.Now().Add(-time.Hour), 100_000)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	mine := []repository.CasinoTopLeverage{}
+	for _, row := range rows {
+		if (row.Net <= 0) {
+			t.Fatalf("a loss listed: %+v", row)
+		}
+		if (row.UserId == user.Id) {
+			mine = append(mine, row)
+		}
+	}
+	// +20% at ×10 on 50 000: 100 000 profit − fees and funding.
+	if (len(mine) != 1 || mine[0].Username != "Spekulyant" || mine[0].Leverage != 10 || mine[0].Net < 99_000) {
+		t.Fatalf("mine = %+v", mine)
 	}
 }

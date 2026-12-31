@@ -22,6 +22,7 @@ func SetVK(client *api.VK) {
 
 func Start() {
 	go run()
+	go runLiquidations()
 }
 
 // run ticks once per wall-clock minute, right at its :00 mark — a plain

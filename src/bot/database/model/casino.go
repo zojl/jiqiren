@@ -180,3 +180,45 @@ type CasinoCryptoTrade struct {
 	Price string `gorm:"not null;size:32"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_crypto_trades_user_created,priority:2"`
 }
+
+// Leveraged position ledger kinds carry the coin: "leverage_open:BTC".
+const (
+	CasinoKindLeverageOpen = "leverage_open"
+	CasinoKindLeverageClose = "leverage_close"
+)
+
+const (
+	LeverageStatusOpen = "open"
+	LeverageStatusClosed = "closed"
+	LeverageStatusLiquidated = "liquidated"
+)
+
+// CasinoLeveragePosition is one leveraged crypto position (see
+// casino.LeveragePosition for the rules). Opening debits Margin + OpenFee;
+// closing or liquidating credits Payout (0 when liquidated). RequestId,
+// unique per player, makes a repeated open request replay the position.
+type CasinoLeveragePosition struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_leverage_user_status,priority:1;uniqueIndex:idx_casino_leverage_request,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	RequestId string `gorm:"not null;size:64;uniqueIndex:idx_casino_leverage_request,priority:2"`
+	Symbol string `gorm:"not null;size:8"`
+	Side string `gorm:"not null;size:5"`
+	Leverage int `gorm:"not null"`
+	Margin int64 `gorm:"not null"`
+	Notional int64 `gorm:"not null"`
+	EntryPrice string `gorm:"not null;size:32"`
+	OpenFee int64 `gorm:"not null"`
+	Status string `gorm:"not null;size:10;index:idx_casino_leverage_user_status,priority:2;index:idx_casino_leverage_status"`
+	ExitPrice string `gorm:"not null;size:32;default:''"`
+	Funding int64 `gorm:"not null;default:0"`
+	CloseFee int64 `gorm:"not null;default:0"`
+	Payout int64 `gorm:"not null;default:0"`
+	Opened time.Time `gorm:"autoCreateTime"`
+	Closed *time.Time `gorm:"null;index:idx_casino_leverage_closed"`
+}
+
+// Net is what the position made or lost in the end, fees included.
+func (p CasinoLeveragePosition) Net() int64 {
+	return p.Payout - p.Margin - p.OpenFee
+}

@@ -53,12 +53,38 @@ type casinoTopHolders struct {
 	Rows []casinoTopHolderRow
 }
 
+type casinoTopLeverageRow struct {
+	Place int
+	Name string
+	Net string
+	Position string
+	Time string
+	IsMe bool
+}
+
 type casinoTopData struct {
 	Tabs casinoTabsData
 	WelcomeBonus string
 	Balances []casinoTopBalanceRow
 	Wins []casinoTopWinRow
 	Holders []casinoTopHolders
+	Leverage []casinoTopLeverageRow
+}
+
+func buildCasinoTopLeverageRows(positions []repository.CasinoTopLeverage, viewerId uint, now time.Time) []casinoTopLeverageRow {
+	rows := make([]casinoTopLeverageRow, 0, len(positions))
+	for i, position := range positions {
+		rows = append(rows, casinoTopLeverageRow{
+			Place: i + 1,
+			Name: playerLabel(position.CasinoTopPlayer),
+			Net: formatSignedMoney(position.Net),
+			Position: leverageSideLabel(position.Side) + " " + position.Symbol + " ×" + strconv.Itoa(position.Leverage),
+			Time: formatMskMoment(position.Closed, now),
+			IsMe: position.UserId == viewerId,
+		})
+	}
+
+	return rows
 }
 
 func buildCasinoTopHolderRows(holdings []repository.CasinoTopHolding, viewerId uint) []casinoTopHolderRow {
@@ -154,6 +180,13 @@ func CasinoTop(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Holders = append(data.Holders, casinoTopHolders{Symbol: coin.Symbol, Rows: buildCasinoTopHolderRows(holders, user.Id)})
 	}
+
+	leverage, err := repository.FindTopLeverageWins(now.Add(-casinoTopWinsWindow), casinoTopSize)
+	if (err != nil) {
+		http.Error(w, "Не удалось загрузить топ", http.StatusInternalServerError)
+		return
+	}
+	data.Leverage = buildCasinoTopLeverageRows(leverage, user.Id, now)
 
 	templates.Render(w, r, "casino_top", data)
 }
