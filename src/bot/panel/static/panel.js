@@ -2770,15 +2770,23 @@ function casinoSha256Hex(text) {
     json.open.forEach(function (position) {
       var row = document.createElement("tr");
       cell(row, positionLabel(position), "nowrap");
-      cell(row, position.margin + "💵");
+      cell(row, position.margin + "💵", "nowrap");
       cell(row, position.entry);
       cell(row, position.current || "—");
       cell(row, position.liquidation, "casino-debit");
-      cell(row, position.pnl ? position.pnl + "💵 " + position.pnlPercent : "—", position.isProfit ? "casino-credit" : "casino-debit");
+      var pnl = cell(row, position.pnl ? position.pnl + "💵 " + position.pnlPercent : "—", position.isProfit ? "casino-credit" : "casino-debit");
+      // What closing now would pay, and what it takes: the closing fee and
+      // the funding so far (both already in the P&L above).
+      var costs = document.createElement("div");
+      costs.className = "hint leverage-costs";
+      costs.textContent = (position.payout ? "получите " + position.payout + "💵 · " : "") +
+        "закрытие −" + position.closeFee + " · удержание −" + position.funding;
+      pnl.appendChild(costs);
       var close = document.createElement("button");
       close.type = "button";
       close.className = "btn";
       close.textContent = "закрыть";
+      close.title = "комиссия за закрытие " + position.closeFee + "💵";
       close.addEventListener("click", function () { closePosition(position.id, close); });
       cell(row, null).appendChild(close);
       open.appendChild(row);

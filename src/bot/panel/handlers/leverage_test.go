@@ -27,6 +27,10 @@ func TestBuildOpenLeverageView(t *testing.T) {
 	if (view.Current != "$51 500" || view.Entry != "$50 000" || !strings.HasPrefix(view.Liquidation, "$45 055.") || view.Notional != "10 000") {
 		t.Fatalf("prices: %+v", view)
 	}
+	// Closing now pays 1289: the 10 closing fee and 1 of funding taken.
+	if (view.Payout != "1 289" || view.CloseFee != "10" || view.Funding != "1") {
+		t.Fatalf("closing costs: %+v", view)
+	}
 
 	short := buildOpenLeverageView(openPosition(casino.LeverageShort), &coinbase.Price{Symbol: "BTC", USD: price, Text: "51500"}, leverageOpenedAt)
 	if (short.Side != "шорт" || short.PnL != "−310" || short.PnLPercent != "−31.0%" || short.IsProfit) {

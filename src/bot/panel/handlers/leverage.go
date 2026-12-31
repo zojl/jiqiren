@@ -41,6 +41,10 @@ type leveragePositionView struct {
 	PnL string `json:"pnl"`
 	PnLPercent string `json:"pnlPercent"`
 	IsProfit bool `json:"isProfit"`
+	// What closing an open position costs: the closing fee and the funding
+	// run up so far (both already counted in PnL).
+	CloseFee string `json:"closeFee,omitempty"`
+	Funding string `json:"funding,omitempty"`
 	// Closed positions.
 	Status string `json:"status,omitempty"`
 	Exit string `json:"exit,omitempty"`
@@ -108,10 +112,14 @@ func buildOpenLeverageView(position model.CasinoLeveragePosition, quote *coinbas
 	liquidation := rules.LiquidationPrice(now)
 	view.Liquidation = formatUSD(liquidation.FloatString(usdDecimals(liquidation)))
 	view.LiquidationUSD = ratFloat(liquidation)
+	view.CloseFee = groupThousands(uint64(casino.TradeFee(position.Notional)))
+	view.Funding = groupThousands(uint64(rules.Funding(now)))
 
 	if (quote != nil) {
 		view.Current = formatUSD(quote.Text)
-		pnl := rules.Payout(quote.USD, now) - position.Margin
+		payout := rules.Payout(quote.USD, now)
+		view.Payout = groupThousands(uint64(payout))
+		pnl := payout - position.Margin
 		view.PnL = formatSignedMoney(pnl)
 		view.PnLPercent = signedPercent(pnl, position.Margin)
 		view.IsProfit = pnl > 0

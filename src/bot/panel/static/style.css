@@ -1392,4 +1392,8 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 .crypto-coin input[type="number"], .crypto-coin input[type="text"] { width: 8em; }
 .crypto-coin .roulette-actions { margin-top: 8px; }
 .crypto-chart-block { margin: 16px 0; }
+/* Leverage tables: every cell on one line (the history tables let the
+   second column wrap — here it's the margin) except the costs breakdown. */
+.leverage table.roulette-history td { white-space: nowrap; }
+.leverage .leverage-costs { font-size: 0.8em; color: var(--dim); white-space: normal; min-width: 14em; }
 .crypto-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
