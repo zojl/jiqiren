@@ -871,7 +871,7 @@ func namedFundedUser(t *testing.T, name string, amount uint) model.User {
 	user := newUser(t)
 	var fraction model.Fraction
 	database.GetDb().First(&fraction)
-	profile := model.Profile{UserId: user.Id, FractionId: fraction.Id, Username: name, MessageDate: preBattle}
+	profile := model.Profile{UserId: user.Id, FractionId: fraction.Id, Username: name, Level: 27, Prestige: 1, MessageDate: preBattle}
 	if err := database.GetDb().Create(&profile).Error; (err != nil) {
 		t.Fatal(err)
 	}
@@ -908,8 +908,12 @@ func TestTopCasinoBalances(t *testing.T) {
 			t.Fatal("balances must be in descending order")
 		}
 		positions[row.UserId] = i
-		if (row.UserId == richer.Id && row.Username != "Oligarh") {
-			t.Fatalf("name = %q", row.Username)
+		if (row.UserId == richer.Id) {
+			var fraction model.Fraction
+			database.GetDb().First(&fraction)
+			if (row.Username != "Oligarh" || row.Level != 27 || row.Prestige != 1 || row.FractionIcon != fraction.Icon || row.FractionIcon == "") {
+				t.Fatalf("player = %+v", row.CasinoTopPlayer)
+			}
 		}
 	}
 	if _, listed := positions[broke.Id]; (listed) {

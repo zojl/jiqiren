@@ -10,10 +10,10 @@ import (
 
 func TestBuildCasinoTopRows(t *testing.T) {
 	balances := buildCasinoTopBalanceRows([]repository.CasinoTopBalance{
-		{UserId: 7, Username: "Testoviy Igrok", Balance: 12500},
-		{UserId: 9, Username: "", Balance: 30},
+		{CasinoTopPlayer: repository.CasinoTopPlayer{UserId: 7, Username: "Testoviy Igrok", FractionIcon: "🈵", Level: 39, Prestige: 2}, Balance: 12500},
+		{CasinoTopPlayer: repository.CasinoTopPlayer{UserId: 9}, Balance: 30},
 	}, 9)
-	if (balances[0] != casinoTopBalanceRow{Place: 1, Name: "Testoviy Igrok", Balance: "12 500"}) {
+	if (balances[0] != casinoTopBalanceRow{Place: 1, Name: "🈵Testoviy Igrok (39💎2)", Balance: "12 500"}) {
 		t.Fatalf("row 1 = %+v", balances[0])
 	}
 	if (balances[1].Place != 2 || balances[1].Name != unnamedPlayer || !balances[1].IsMe) {
@@ -22,9 +22,12 @@ func TestBuildCasinoTopRows(t *testing.T) {
 
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	wins := buildCasinoTopWinRows([]repository.CasinoTopWin{
-		{UserId: 7, Username: "Testoviy Igrok", Game: repository.CasinoGameSlots, Stake: 50, Payout: 20050, Net: 20000, Created: now.Add(-time.Hour)},
-		{UserId: 9, Username: "Vydumka", Game: repository.CasinoGameLottery, Stake: 1000, Payout: 3000, Net: 2000, Created: now.Add(-20 * time.Hour)},
+		{CasinoTopPlayer: repository.CasinoTopPlayer{UserId: 7, Username: "Testoviy Igrok", FractionIcon: "🈵", Level: 12}, Game: repository.CasinoGameSlots, Stake: 50, Payout: 20050, Net: 20000, Created: now.Add(-time.Hour)},
+		{CasinoTopPlayer: repository.CasinoTopPlayer{UserId: 9, Username: "Vydumka", FractionIcon: "🔱", Level: 40, Prestige: 1}, Game: repository.CasinoGameLottery, Stake: 1000, Payout: 3000, Net: 2000, Created: now.Add(-20 * time.Hour)},
 	}, 7, now)
+	if (wins[0].Name != "🈵Testoviy Igrok (12)" || wins[1].Name != "🔱Vydumka (40💎1)") {
+		t.Fatalf("names %q, %q", wins[0].Name, wins[1].Name)
+	}
 	if (wins[0].Net != "+20 000" || wins[0].Game != "слоты" || wins[0].Detail != "50 → 20 050" || wins[0].Time != "14:00" || !wins[0].IsMe) {
 		t.Fatalf("win 1 = %+v", wins[0])
 	}

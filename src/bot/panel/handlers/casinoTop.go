@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"jiqiren/bot/database/repository"
@@ -46,12 +47,19 @@ type casinoTopData struct {
 	Wins []casinoTopWinRow
 }
 
-func playerName(username string) string {
-	if (username == "") {
+// playerLabel: "🈵Testoviy Igrok (39💎2)" — fraction icon, name and level
+// the way profile headlines show them.
+func playerLabel(player repository.CasinoTopPlayer) string {
+	if (player.Username == "") {
 		return unnamedPlayer
 	}
 
-	return username
+	label := player.FractionIcon + player.Username + " (" + strconv.FormatUint(uint64(player.Level), 10)
+	if (player.Prestige > 0) {
+		label += "💎" + strconv.FormatUint(uint64(player.Prestige), 10)
+	}
+
+	return label + ")"
 }
 
 func buildCasinoTopBalanceRows(balances []repository.CasinoTopBalance, viewerId uint) []casinoTopBalanceRow {
@@ -59,7 +67,7 @@ func buildCasinoTopBalanceRows(balances []repository.CasinoTopBalance, viewerId 
 	for i, balance := range balances {
 		rows = append(rows, casinoTopBalanceRow{
 			Place: i + 1,
-			Name: playerName(balance.Username),
+			Name: playerLabel(balance.CasinoTopPlayer),
 			Balance: groupThousands(uint64(balance.Balance)),
 			IsMe: balance.UserId == viewerId,
 		})
@@ -73,7 +81,7 @@ func buildCasinoTopWinRows(wins []repository.CasinoTopWin, viewerId uint, now ti
 	for i, win := range wins {
 		rows = append(rows, casinoTopWinRow{
 			Place: i + 1,
-			Name: playerName(win.Username),
+			Name: playerLabel(win.CasinoTopPlayer),
 			Game: casinoGameLabels[win.Game],
 			Net: formatSignedMoney(win.Net),
 			Detail: groupThousands(uint64(win.Stake)) + " → " + groupThousands(uint64(win.Payout)),

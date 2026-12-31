@@ -6,13 +6,38 @@ import (
 	"jiqiren/bot/database"
 )
 
-// Casino leaderboards. Names come from each player's latest visible
-// profile, found with one LIMIT 1 LATERAL lookup per row that walks
-// idx_profiles_user_date — the same trick as FindLatestProfilesForTeam.
+// Casino leaderboards. Who a player is — name, fraction icon, level —
+// comes from their latest visible profile, found with one LIMIT 1 LATERAL
+// lookup per row that walks idx_profiles_user_date — the same trick as
+// FindLatestProfilesForTeam.
 
-type CasinoTopBalance struct {
+// CasinoTopPlayer is who a leaderboard row belongs to, per their latest
+// visible profile (zero values without one).
+type CasinoTopPlayer struct {
 	UserId uint
 	Username string
+	FractionIcon string
+	Level uint
+	Prestige uint
+}
+
+// latestPlayerColumns/latestPlayerJoin add CasinoTopPlayer's columns for
+// the user_id in userColumn.
+const latestPlayerColumns = `COALESCE(latest.username, '') AS username, COALESCE(fractions.icon, '') AS fraction_icon,
+	COALESCE(latest.level, 0) AS level, COALESCE(latest.prestige, 0) AS prestige`
+
+func latestPlayerJoin(userColumn string) string {
+	return `LEFT JOIN LATERAL (
+			SELECT username, level, prestige, fraction_id FROM profiles
+			WHERE profiles.user_id = ` + userColumn + ` AND NOT profiles.hidden
+			ORDER BY profiles.message_date DESC, profiles.id DESC
+			LIMIT 1
+		) latest ON true
+		LEFT JOIN fractions ON fractions.id = latest.fraction_id`
+}
+
+type CasinoTopBalance struct {
+	CasinoTopPlayer
 	Balance int64
 }
 
@@ -21,14 +46,9 @@ func FindTopCasinoBalances(limit int) ([]CasinoTopBalance, error) {
 	db := database.GetDb()
 	rows := []CasinoTopBalance{}
 	err := db.Raw(`
-		SELECT accounts.user_id, accounts.balance, COALESCE(latest.username, '') AS username
+		SELECT accounts.user_id, accounts.balance, `+latestPlayerColumns+`
 		FROM casino_accounts accounts
-		LEFT JOIN LATERAL (
-			SELECT username FROM profiles
-			WHERE profiles.user_id = accounts.user_id AND NOT profiles.hidden
-			ORDER BY profiles.message_date DESC, profiles.id DESC
-			LIMIT 1
-		) latest ON true
+		`+latestPlayerJoin("accounts.user_id")+`
 		WHERE accounts.balance > 0
 		ORDER BY accounts.balance DESC, accounts.user_id
 		LIMIT ?
@@ -45,8 +65,7 @@ const (
 )
 
 type CasinoTopWin struct {
-	UserId uint
-	Username string
+	CasinoTopPlayer
 	Game string
 	Stake int64
 	Payout int64
@@ -73,14 +92,9 @@ func FindTopCasinoWins(since time.Time, limit int) ([]CasinoTopWin, error) {
 			FROM casino_lottery_tickets WHERE created >= ? AND payout > price
 		)
 		SELECT wins.user_id, wins.game, wins.stake, wins.payout, wins.payout - wins.stake AS net, wins.created,
-			COALESCE(latest.username, '') AS username
+			`+latestPlayerColumns+`
 		FROM wins
-		LEFT JOIN LATERAL (
-			SELECT username FROM profiles
-			WHERE profiles.user_id = wins.user_id AND NOT profiles.hidden
-			ORDER BY profiles.message_date DESC, profiles.id DESC
-			LIMIT 1
-		) latest ON true
+		`+latestPlayerJoin("wins.user_id")+`
 		ORDER BY net DESC, wins.created
 		LIMIT ?
 	`, since, since, since, limit).Scan(&rows).Error
