@@ -39,22 +39,35 @@ type roulettePageData struct {
 	BalanceRaw int64
 	SeedHash string
 	Spins []rouletteSpinView
-	Board [][]rouletteCell
+	Board []rouletteRow
 }
 
 type rouletteCell struct {
 	Number int
 	Color string
+	// GridColumn: the cell's column in the table grid (1 is the zero).
+	GridColumn int
+}
+
+// rouletteRow is one row of the table: its numbers, its grid row and the
+// column bet ("2:1") at its end.
+type rouletteRow struct {
+	GridRow int
+	Column int
+	Cells []rouletteCell
 }
 
 // rouletteBoard lays 1–36 out like a real table: three rows, the top one
-// 3, 6, … 36 and the bottom one 1, 4, … 34. Zero sits apart.
-func rouletteBoard() [][]rouletteCell {
-	rows := make([][]rouletteCell, 3)
+// 3, 6, … 36 (column 3) and the bottom one 1, 4, … 34 (column 1), with the
+// zero to their left (grid column 1) and each row's column bet to their
+// right (grid column 14).
+func rouletteBoard() []rouletteRow {
+	rows := make([]rouletteRow, 3)
 	for row := 0; row < 3; row++ {
+		rows[row] = rouletteRow{GridRow: row + 1, Column: 3 - row}
 		for column := 0; column < 12; column++ {
 			number := column*3 + 3 - row
-			rows[row] = append(rows[row], rouletteCell{Number: number, Color: casino.NumberColor(number)})
+			rows[row].Cells = append(rows[row].Cells, rouletteCell{Number: number, Color: casino.NumberColor(number), GridColumn: column + 2})
 		}
 	}
 
@@ -202,15 +215,32 @@ func buildRouletteSpinView(spin model.CasinoRouletteSpin) rouletteSpinView {
 func rouletteBetsLabel(bets []casino.RouletteBet) string {
 	parts := make([]string, 0, len(bets))
 	for _, bet := range bets {
-		target := strconv.Itoa(bet.Number)
-		switch bet.Kind {
-		case casino.BetRed:
-			target = "🔴"
-		case casino.BetBlack:
-			target = "⚫"
-		}
-		parts = append(parts, target+" × "+groupThousands(uint64(bet.Amount)))
+		parts = append(parts, rouletteBetTarget(bet)+" × "+groupThousands(uint64(bet.Amount)))
 	}
 
 	return strings.Join(parts, ", ")
+}
+
+// rouletteBetTarget: what a bet is on, as the history shows it.
+func rouletteBetTarget(bet casino.RouletteBet) string {
+	switch bet.Kind {
+	case casino.BetRed:
+		return "🔴"
+	case casino.BetBlack:
+		return "⚫"
+	case casino.BetDozen:
+		return [...]string{"", "1–12", "13–24", "25–36"}[bet.Number]
+	case casino.BetColumn:
+		return "кол. " + strconv.Itoa(bet.Number)
+	case casino.BetLow:
+		return "1–18"
+	case casino.BetHigh:
+		return "19–36"
+	case casino.BetEven:
+		return "чёт"
+	case casino.BetOdd:
+		return "нечет"
+	}
+
+	return strconv.Itoa(bet.Number)
 }

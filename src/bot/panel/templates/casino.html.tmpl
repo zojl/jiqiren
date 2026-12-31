@@ -81,16 +81,19 @@
 
     <div class="roulette-controls">
       <div class="roulette-board">
-        <button type="button" class="roulette-cell roulette-green roulette-zero" data-bet-kind="number" data-bet-number="0">0<span class="roulette-chip"></span></button>
-        <div class="roulette-numbers">
-          {{range .Board}}{{range .}}<button type="button" class="roulette-cell roulette-{{.Color}}" data-bet-kind="number" data-bet-number="{{.Number}}">{{.Number}}<span class="roulette-chip"></span></button>{{end}}{{end}}
-        </div>
+        <button type="button" class="roulette-cell roulette-green roulette-zero" style="grid-row: 1 / span 3; grid-column: 1" data-bet-kind="number" data-bet-number="0">0<span class="roulette-chip"></span></button>
+        {{range .Board}}{{$row := .GridRow}}{{range .Cells}}<button type="button" class="roulette-cell roulette-{{.Color}}" style="grid-row: {{$row}}; grid-column: {{.GridColumn}}" data-bet-kind="number" data-bet-number="{{.Number}}">{{.Number}}<span class="roulette-chip"></span></button>{{end}}<button type="button" class="roulette-cell roulette-outside" style="grid-row: {{.GridRow}}; grid-column: 14" data-bet-kind="column" data-bet-number="{{.Column}}" title="колонка {{.Column}}">2:1<span class="roulette-chip"></span></button>{{end}}
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 4; grid-column: 2 / span 4" data-bet-kind="dozen" data-bet-number="1">1–12<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 4; grid-column: 6 / span 4" data-bet-kind="dozen" data-bet-number="2">13–24<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 4; grid-column: 10 / span 4" data-bet-kind="dozen" data-bet-number="3">25–36<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 5; grid-column: 2 / span 2" data-bet-kind="low">1–18<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 5; grid-column: 4 / span 2" data-bet-kind="even">чёт<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-red" style="grid-row: 5; grid-column: 6 / span 2" data-bet-kind="red" title="красное">🔴<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-black" style="grid-row: 5; grid-column: 8 / span 2" data-bet-kind="black" title="чёрное">⚫<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 5; grid-column: 10 / span 2" data-bet-kind="odd">нечет<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-outside" style="grid-row: 5; grid-column: 12 / span 2" data-bet-kind="high">19–36<span class="roulette-chip"></span></button>
       </div>
-      <div class="roulette-colors">
-        <button type="button" class="roulette-cell roulette-red" data-bet-kind="red">красное<span class="roulette-chip"></span></button>
-        <button type="button" class="roulette-cell roulette-black" data-bet-kind="black">чёрное<span class="roulette-chip"></span></button>
-      </div>
-      <p class="hint">Число 35:1, цвет 1:1, на зеро цвет проигрывает.</p>
+      <p class="hint">Число 35:1, дюжины и колонки 2:1, цвет, чёт/нечет и половины 1:1. На зеро выигрывает только ставка на 0.</p>
 
       <div class="roulette-actions">
         <label class="hint">фишка <input type="number" name="chip" min="1" step="1" value="10" inputmode="numeric"></label>

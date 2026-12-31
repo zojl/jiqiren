@@ -16,14 +16,18 @@ func TestRouletteBoardIsLaidOutLikeATable(t *testing.T) {
 	}
 
 	seen := map[int]bool{}
-	for _, row := range board {
-		if (len(row) != 12) {
-			t.Fatalf("row of %d", len(row))
+	for i, row := range board {
+		if (len(row.Cells) != 12 || row.GridRow != i+1) {
+			t.Fatalf("row %d: %d cells, grid row %d", i, len(row.Cells), row.GridRow)
 		}
-		for _, cell := range row {
+		for j, cell := range row.Cells {
 			seen[cell.Number] = true
-			if (cell.Color != casino.NumberColor(cell.Number)) {
-				t.Fatalf("%d colored %s", cell.Number, cell.Color)
+			if (cell.Color != casino.NumberColor(cell.Number) || cell.GridColumn != j+2) {
+				t.Fatalf("%d: color %s, grid column %d", cell.Number, cell.Color, cell.GridColumn)
+			}
+			// Every number in a row belongs to that row's column bet.
+			if (casino.BetPayout(casino.RouletteBet{Kind: casino.BetColumn, Number: row.Column, Amount: 1}, cell.Number) != 3) {
+				t.Fatalf("%d is not in column %d", cell.Number, row.Column)
 			}
 		}
 	}
@@ -31,8 +35,26 @@ func TestRouletteBoardIsLaidOutLikeATable(t *testing.T) {
 		t.Fatalf("board holds %d numbers", len(seen))
 	}
 
-	if (board[0][0].Number != 3 || board[0][11].Number != 36 || board[2][0].Number != 1 || board[2][11].Number != 34) {
-		t.Fatal("top row is 3…36, bottom row 1…34")
+	if (board[0].Cells[0].Number != 3 || board[0].Cells[11].Number != 36 || board[2].Cells[0].Number != 1 || board[2].Cells[11].Number != 34 || board[0].Column != 3 || board[2].Column != 1) {
+		t.Fatal("top row is 3…36 (column 3), bottom row 1…34 (column 1)")
+	}
+}
+
+func TestRouletteBetsLabelForEveryKind(t *testing.T) {
+	label := rouletteBetsLabel([]casino.RouletteBet{
+		{Kind: casino.BetNumber, Number: 7, Amount: 1},
+		{Kind: casino.BetDozen, Number: 2, Amount: 2},
+		{Kind: casino.BetColumn, Number: 3, Amount: 3},
+		{Kind: casino.BetLow, Amount: 4},
+		{Kind: casino.BetHigh, Amount: 5},
+		{Kind: casino.BetEven, Amount: 6},
+		{Kind: casino.BetOdd, Amount: 7},
+		{Kind: casino.BetRed, Amount: 8},
+		{Kind: casino.BetBlack, Amount: 9},
+	})
+	want := "7 × 1, 13–24 × 2, кол. 3 × 3, 1–18 × 4, 19–36 × 5, чёт × 6, нечет × 7, 🔴 × 8, ⚫ × 9"
+	if (label != want) {
+		t.Fatalf("label = %q", label)
 	}
 }
 
@@ -75,6 +97,8 @@ func TestRouletteTemplate(t *testing.T) {
 
 	for _, want := range []string{
 		`data-seed-hash="abc123"`, `data-balance="1000"`, `data-bet-number="36"`, `data-bet-kind="red"`,
+		`data-bet-kind="dozen" data-bet-number="3"`, `data-bet-kind="column" data-bet-number="1"`, `data-bet-kind="odd"`, `data-bet-kind="high"`,
+		`style="grid-row: 3; grid-column: 2"`,
 		`<a href="/panel/casino/roulette" class="active">рулетка</a>`,
 		`data-server-seed="s&lt;eed"`, `data-client-seed="my &#34;seed&#34;"`,
 	} {

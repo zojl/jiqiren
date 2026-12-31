@@ -898,9 +898,17 @@ function casinoSha256Hex(text) {
 
   // --- bets ---
 
+  // betKey: "n17" for a number, "dozen2" / "column3" for those, the kind
+  // itself for the even-money bets.
   function betKey(cell) {
     var kind = cell.getAttribute("data-bet-kind");
-    return kind === "number" ? "n" + cell.getAttribute("data-bet-number") : kind;
+    if (kind === "number") {
+      return "n" + cell.getAttribute("data-bet-number");
+    }
+    if (kind === "dozen" || kind === "column") {
+      return kind + cell.getAttribute("data-bet-number");
+    }
+    return kind;
   }
 
   function totalStake() {
@@ -942,8 +950,12 @@ function casinoSha256Hex(text) {
 
   function requestBets() {
     return Object.keys(bets).map(function (key) {
-      if (key.charAt(0) === "n") {
+      if (/^n\d+$/.test(key)) {
         return { kind: "number", number: parseInt(key.slice(1), 10), amount: bets[key] };
+      }
+      var split = /^(dozen|column)(\d)$/.exec(key);
+      if (split) {
+        return { kind: split[1], number: parseInt(split[2], 10), amount: bets[key] };
       }
       return { kind: key, number: 0, amount: bets[key] };
     });
@@ -1037,7 +1049,7 @@ function casinoSha256Hex(text) {
           throw new Error(json.error);
         }
 
-        var betNumbers = Object.keys(bets).filter(function (key) { return key.charAt(0) === "n"; }).map(function (key) { return parseInt(key.slice(1), 10); });
+        var betNumbers = Object.keys(bets).filter(function (key) { return /^n\d+$/.test(key); }).map(function (key) { return parseInt(key.slice(1), 10); });
         var betColors = Object.keys(bets).filter(function (key) { return key === "red" || key === "black"; });
         spinTo(json.spin.number, betNumbers, betColors, function () {
           showResult(json.spin);

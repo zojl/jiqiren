@@ -156,3 +156,86 @@ func TestValidClientSeed(t *testing.T) {
 		}
 	}
 }
+
+// Every kind of bet keeps exactly 1/37 for the casino: over the 37 pockets
+// a bet of 1 comes back exactly 36 times.
+func TestEveryBetKeepsOneThirtySeventh(t *testing.T) {
+	bets := []RouletteBet{{Kind: BetNumber, Number: 0}, {Kind: BetNumber, Number: 17}}
+	bets = append(bets, betOrder...)
+	for _, bet := range bets {
+		bet.Amount = 1
+		var returned int64
+		for number := 0; number < RoulettePockets; number++ {
+			returned += BetPayout(bet, number)
+		}
+		if (returned != 36) {
+			t.Errorf("%s %d returns %d over 37 pockets, want 36", bet.Kind, bet.Number, returned)
+		}
+	}
+}
+
+func TestOutsideBetPayouts(t *testing.T) {
+	cases := []struct {
+		bet RouletteBet
+		number int
+		want int64
+	}{
+		{RouletteBet{Kind: BetDozen, Number: 1, Amount: 10}, 12, 30},
+		{RouletteBet{Kind: BetDozen, Number: 1, Amount: 10}, 13, 0},
+		{RouletteBet{Kind: BetDozen, Number: 2, Amount: 10}, 13, 30},
+		{RouletteBet{Kind: BetDozen, Number: 3, Amount: 10}, 36, 30},
+		{RouletteBet{Kind: BetColumn, Number: 1, Amount: 10}, 34, 30},
+		{RouletteBet{Kind: BetColumn, Number: 2, Amount: 10}, 35, 30},
+		{RouletteBet{Kind: BetColumn, Number: 3, Amount: 10}, 36, 30},
+		{RouletteBet{Kind: BetColumn, Number: 3, Amount: 10}, 34, 0},
+		{RouletteBet{Kind: BetLow, Amount: 10}, 18, 20},
+		{RouletteBet{Kind: BetHigh, Amount: 10}, 19, 20},
+		{RouletteBet{Kind: BetEven, Amount: 10}, 2, 20},
+		{RouletteBet{Kind: BetOdd, Amount: 10}, 2, 0},
+		// Zero loses every outside bet.
+		{RouletteBet{Kind: BetEven, Amount: 10}, 0, 0},
+		{RouletteBet{Kind: BetLow, Amount: 10}, 0, 0},
+		{RouletteBet{Kind: BetDozen, Number: 1, Amount: 10}, 0, 0},
+		{RouletteBet{Kind: BetColumn, Number: 3, Amount: 10}, 0, 0},
+	}
+	for _, c := range cases {
+		if got := BetPayout(c.bet, c.number); (got != c.want) {
+			t.Errorf("%s %d on %d pays %d, want %d", c.bet.Kind, c.bet.Number, c.number, got, c.want)
+		}
+	}
+}
+
+func TestNormalizeOutsideBets(t *testing.T) {
+	bets, total, err := NormalizeBets([]RouletteBet{
+		{Kind: BetOdd, Amount: 4},
+		{Kind: BetColumn, Number: 3, Amount: 5},
+		{Kind: BetDozen, Number: 2, Amount: 6},
+		{Kind: BetColumn, Number: 3, Amount: 1},
+		{Kind: BetLow, Number: 9, Amount: 2}, // a stray number on a simple bet is dropped
+		{Kind: BetNumber, Number: 7, Amount: 1},
+	})
+	if (err != nil || total != 19) {
+		t.Fatalf("total = %d, err = %v", total, err)
+	}
+	want := []RouletteBet{
+		{Kind: BetNumber, Number: 7, Amount: 1},
+		{Kind: BetDozen, Number: 2, Amount: 6},
+		{Kind: BetColumn, Number: 3, Amount: 6},
+		{Kind: BetLow, Amount: 2},
+		{Kind: BetOdd, Amount: 4},
+	}
+	if (len(bets) != len(want)) {
+		t.Fatalf("bets = %+v", bets)
+	}
+	for i := range want {
+		if (bets[i] != want[i]) {
+			t.Errorf("bet %d = %+v, want %+v", i, bets[i], want[i])
+		}
+	}
+
+	for _, bad := range []RouletteBet{{Kind: BetDozen, Number: 0, Amount: 1}, {Kind: BetDozen, Number: 4, Amount: 1}, {Kind: BetColumn, Number: 4, Amount: 1}} {
+		if _, _, err := NormalizeBets([]RouletteBet{bad}); (err == nil) {
+			t.Errorf("%+v accepted", bad)
+		}
+	}
+}

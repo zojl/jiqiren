@@ -1121,9 +1121,11 @@ html[data-scheme="oldglory"][data-mode="night"] {
 .roulette-result { min-height: 2em; margin-top: 8px; font-size: 1.3em; }
 
 .roulette-controls { flex: 1 1 340px; min-width: 0; }
-.roulette-board { display: flex; gap: 4px; }
-.roulette-numbers { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
-.roulette-colors { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
+.roulette-board { display: grid; gap: 4px; }
+/* One grid for the whole table: the zero, 12 columns of numbers, the
+   column bets; dozens and the even-money bets in rows 4 and 5 below. */
+.roulette-board { grid-template-columns: 36px repeat(12, minmax(0, 1fr)) 34px; }
+.roulette-cell.roulette-outside { background: var(--surface); border-color: var(--border); color: var(--fg); }
 .roulette-cell {
   position: relative;
   min-height: 40px;
@@ -1137,7 +1139,7 @@ html[data-scheme="oldglory"][data-mode="night"] {
 .roulette-cell.roulette-red { background: var(--roulette-red); }
 .roulette-cell.roulette-black { background: var(--roulette-black); border-color: var(--border); }
 .roulette-cell.roulette-green { background: var(--roulette-green); }
-.roulette-zero { flex: 0 0 36px; }
+
 .roulette-cell.has-bet { border-color: var(--accent); }
 .roulette-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .roulette-chip {
@@ -1179,9 +1181,9 @@ table.roulette-history td { white-space: nowrap; }
 table.roulette-history td:nth-child(2) { white-space: normal; }
 
 @media (max-width: 600px) {
-  .roulette-board, .roulette-numbers, .roulette-colors { gap: 2px; }
+  .roulette-board { gap: 2px; grid-template-columns: 26px repeat(12, minmax(0, 1fr)) 26px; }
   .roulette-cell { min-height: 34px; font-size: 0.75em; border-width: 1px; }
-  .roulette-zero { flex-basis: 26px; }
+
   .roulette-chip { font-size: 0.8em; }
 }
 

@@ -34,17 +34,39 @@ func NumberColor(number int) string {
 	return ColorBlack
 }
 
-// Bet kinds. A number bet pays 35:1, a color bet 1:1; zero loses every
-// color bet.
+// Bet kinds:
+//
+//   - a number (0–36) pays 35:1;
+//   - a dozen (Number 1–3: 1–12, 13–24, 25–36) and a column (Number 1–3:
+//     column 1 is 1, 4, … 34, column 3 is 3, 6, … 36) pay 2:1;
+//   - red, black, even, odd, low (1–18) and high (19–36) pay 1:1.
+//
+// Zero loses every bet but the one on 0. Every kind keeps exactly 1/37
+// for the casino (see TestEveryBetKeepsOneThirtySeventh).
 const (
 	BetNumber = "number"
+	BetDozen = "dozen"
+	BetColumn = "column"
 	BetRed = "red"
 	BetBlack = "black"
+	BetEven = "even"
+	BetOdd = "odd"
+	BetLow = "low"
+	BetHigh = "high"
 )
+
+// betOrder is the order normalized bets come in (after the numbers, which
+// go first in ascending order).
+var betOrder = []RouletteBet{
+	{Kind: BetDozen, Number: 1}, {Kind: BetDozen, Number: 2}, {Kind: BetDozen, Number: 3},
+	{Kind: BetColumn, Number: 1}, {Kind: BetColumn, Number: 2}, {Kind: BetColumn, Number: 3},
+	{Kind: BetLow}, {Kind: BetHigh}, {Kind: BetEven}, {Kind: BetOdd}, {Kind: BetRed}, {Kind: BetBlack},
+}
 
 type RouletteBet struct {
 	Kind string `json:"kind"`
-	// Number is only meaningful for BetNumber.
+	// Number: the number for BetNumber, which dozen or column (1–3) for
+	// BetDozen and BetColumn; 0 otherwise.
 	Number int `json:"number"`
 	Amount int64 `json:"amount"`
 }
@@ -57,17 +79,21 @@ var ErrNoBets = errors.New("нет ставок")
 var ErrBadBet = errors.New("некорректная ставка")
 var ErrStakeTooLarge = errors.New("слишком большая ставка")
 
+type betSpot struct {
+	kind string
+	number int
+}
+
 // NormalizeBets validates bets and merges repeats of the same bet (two
 // chips on the same number are one bigger bet). Returns the bets in a
-// stable order — numbers ascending, then red, then black — and the total
-// stake.
+// stable order — numbers ascending, then the rest in betOrder — and the
+// total stake.
 func NormalizeBets(bets []RouletteBet) ([]RouletteBet, int64, error) {
 	if (len(bets) == 0) {
 		return nil, 0, ErrNoBets
 	}
 
-	byNumber := map[int]int64{}
-	byColor := map[string]int64{}
+	amounts := map[betSpot]int64{}
 	var total int64
 
 	for _, bet := range bets {
@@ -75,17 +101,23 @@ func NormalizeBets(bets []RouletteBet) ([]RouletteBet, int64, error) {
 			return nil, 0, ErrBadBet
 		}
 
+		spot := betSpot{kind: bet.Kind}
 		switch bet.Kind {
 		case BetNumber:
 			if (bet.Number < 0 || bet.Number >= RoulettePockets) {
 				return nil, 0, ErrBadBet
 			}
-			byNumber[bet.Number] += bet.Amount
-		case BetRed, BetBlack:
-			byColor[bet.Kind] += bet.Amount
+			spot.number = bet.Number
+		case BetDozen, BetColumn:
+			if (bet.Number < 1 || bet.Number > 3) {
+				return nil, 0, ErrBadBet
+			}
+			spot.number = bet.Number
+		case BetRed, BetBlack, BetEven, BetOdd, BetLow, BetHigh:
 		default:
 			return nil, 0, ErrBadBet
 		}
+		amounts[spot] += bet.Amount
 
 		total += bet.Amount
 		if (total > maxStake) {
@@ -93,15 +125,15 @@ func NormalizeBets(bets []RouletteBet) ([]RouletteBet, int64, error) {
 		}
 	}
 
-	normalized := make([]RouletteBet, 0, len(byNumber)+len(byColor))
+	normalized := make([]RouletteBet, 0, len(amounts))
 	for number := 0; number < RoulettePockets; number++ {
-		if amount, ok := byNumber[number]; (ok) {
+		if amount, ok := amounts[betSpot{kind: BetNumber, number: number}]; (ok) {
 			normalized = append(normalized, RouletteBet{Kind: BetNumber, Number: number, Amount: amount})
 		}
 	}
-	for _, kind := range []string{BetRed, BetBlack} {
-		if amount, ok := byColor[kind]; (ok) {
-			normalized = append(normalized, RouletteBet{Kind: kind, Amount: amount})
+	for _, bet := range betOrder {
+		if amount, ok := amounts[betSpot{kind: bet.Kind, number: bet.Number}]; (ok) {
+			normalized = append(normalized, RouletteBet{Kind: bet.Kind, Number: bet.Number, Amount: amount})
 		}
 	}
 
@@ -111,13 +143,44 @@ func NormalizeBets(bets []RouletteBet) ([]RouletteBet, int64, error) {
 // BetPayout is what a bet returns when number comes up, stake included
 // (0 if it loses).
 func BetPayout(bet RouletteBet, number int) int64 {
-	switch bet.Kind {
-	case BetNumber:
+	if (bet.Kind == BetNumber) {
 		if (bet.Number == number) {
 			return bet.Amount * 36
 		}
+		return 0
+	}
+
+	if (number == 0) {
+		return 0
+	}
+
+	switch bet.Kind {
+	case BetDozen:
+		if ((number-1)/12+1 == bet.Number) {
+			return bet.Amount * 3
+		}
+	case BetColumn:
+		if ((number-1)%3+1 == bet.Number) {
+			return bet.Amount * 3
+		}
 	case BetRed, BetBlack:
 		if (NumberColor(number) == bet.Kind) {
+			return bet.Amount * 2
+		}
+	case BetEven:
+		if (number%2 == 0) {
+			return bet.Amount * 2
+		}
+	case BetOdd:
+		if (number%2 == 1) {
+			return bet.Amount * 2
+		}
+	case BetLow:
+		if (number <= 18) {
+			return bet.Amount * 2
+		}
+	case BetHigh:
+		if (number >= 19) {
 			return bet.Amount * 2
 		}
 	}
