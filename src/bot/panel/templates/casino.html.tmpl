@@ -165,7 +165,7 @@ def spin(server_seed, client_seed):
 {{template "casino_tabs" .Tabs}}
 {{template "casino_welcome" .WelcomeBonus}}
 
-<div class="slots" data-slots data-spin-url="/panel/casino/slots/spin" data-seed-hash="{{.SeedHash}}" data-balance="{{.BalanceRaw}}" data-strips="{{.StripsJson}}" data-lines="{{.LinesJson}}">
+<div class="slots" data-slots data-spin-url="/panel/casino/slots/spin" data-seed-hash="{{.SeedHash}}" data-balance="{{.BalanceRaw}}" data-strips="{{.StripsJson}}" data-lines="{{.LinesJson}}" data-jackpot="{{.JackpotIcon}}">
   <dl class="budget casino-balance">
     <div class="budget-row"><dt>баланс</dt><dd><span data-field="balance">{{.Balance}}</span>💵</dd></div>
   </dl>

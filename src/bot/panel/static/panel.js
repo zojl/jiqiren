@@ -1153,6 +1153,7 @@ function casinoSha256Hex(text) {
 
   var STRIPS = JSON.parse(root.getAttribute("data-strips"));
   var LINES = JSON.parse(root.getAttribute("data-lines"));
+  var JACKPOT = root.getAttribute("data-jackpot");
   var REEL = 32;
   var COPIES = 8;
   var LINE_COUNT = 5;
@@ -1211,10 +1212,19 @@ function casinoSha256Hex(text) {
     root.querySelectorAll(".slots-hit").forEach(function (cell) { cell.classList.remove("slots-hit"); });
   }
 
+  // showHits lights up what won on each winning line: all three cells of
+  // a triple, but only the jackpot symbols when the line pays for those
+  // alone — the other symbols on it didn't win anything.
   function showHits(wins) {
     wins.forEach(function (win) {
-      LINES[win.line].forEach(function (row, reel) {
-        strips[reel].children[positions[reel] + row].classList.add("slots-hit");
+      var cells = LINES[win.line].map(function (row, reel) {
+        return strips[reel].children[positions[reel] + row];
+      });
+      var triple = cells[0].textContent === cells[1].textContent && cells[1].textContent === cells[2].textContent;
+      cells.forEach(function (cell) {
+        if (triple || cell.textContent === JACKPOT) {
+          cell.classList.add("slots-hit");
+        }
       });
     });
   }
@@ -1238,6 +1248,7 @@ function casinoSha256Hex(text) {
     var tease = !reduceMotion && teases(stops);
     var reels = root.querySelectorAll(".slots-reel");
     var longest = 0;
+    var settled = false; // a late animation frame must not move a settled reel
     stops.forEach(function (stop, reel) {
       // Start from the second copy, roll 3 + reel full turns, land on stop.
       place(reel, positions[reel] % REEL + REEL, 0);
@@ -1250,7 +1261,11 @@ function casinoSha256Hex(text) {
         var from = positions[reel];
         var curve = casinoTeaseCurve(target - from, TEASE_CELLS, duration, TEASE_MS);
         setTimeout(function () { reels[reel].classList.add("slots-reel-tease"); }, duration);
-        casinoTween(duration + TEASE_MS, curve, function (distance) { place(reel, from + distance, 0); }, function () {});
+        casinoTween(duration + TEASE_MS, curve, function (distance) {
+          if (!settled) {
+            place(reel, from + distance, 0);
+          }
+        }, function () {});
         duration += TEASE_MS;
       } else {
         place(reel, target, duration);
@@ -1259,6 +1274,7 @@ function casinoSha256Hex(text) {
     });
 
     setTimeout(function () {
+      settled = true;
       reels.forEach(function (reel) { reel.classList.remove("slots-reel-tease"); });
       stops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
       done();
