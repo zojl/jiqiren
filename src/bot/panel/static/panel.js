@@ -727,6 +727,9 @@ function casinoSha256Hex(text) {
   var ACCEPT_BELOW = 4294967289; // floor(2^32 / 37) * 37
   var STEP = 360 / POCKETS;
   var SPIN_MS = 4500;
+  var TEASE_POCKETS = 2.5;
+  var TEASE_MS = 2600;
+  var COLOR_TEASE_SHARE = 1 / 3;
 
   var bets = {};
   var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
@@ -790,7 +793,40 @@ function casinoSha256Hex(text) {
 
   // spinTo turns the wheel (always forward, several full turns) so that
   // number's pocket stops under the pointer at the top.
-  function spinTo(number, done) {
+  // nearMiss decides whether the wheel should crawl over its last pockets.
+  // Pockets pass the pointer in falling wheel index, so the ones passed
+  // last are index + 1 and + 2, the ones never reached index − 1 and − 2.
+  //
+  //   - a number bet one or two pockets away: always;
+  //   - a losing color bet next to a pocket of that color: on a share of
+  //     such spins (COLOR_TEASE_SHARE) — colors alternate around the wheel,
+  //     so nearly every lost color bet qualifies, and crawling on each
+  //     would only drag. Zero next to both colors always teases.
+  //
+  // It only changes the animation's pace: the number is the server's.
+  function nearMiss(number, betNumbers, betColors) {
+    var index = WHEEL_ORDER.indexOf(number);
+    var near = function (offset) { return WHEEL_ORDER[(index + offset + POCKETS) % POCKETS]; };
+
+    var numberMiss = betNumbers.some(function (bet) {
+      var distance = (WHEEL_ORDER.indexOf(bet) - index + POCKETS) % POCKETS;
+      return bet !== number && (distance === 1 || distance === 2 || distance === POCKETS - 1 || distance === POCKETS - 2);
+    });
+    if (numberMiss) {
+      return true;
+    }
+
+    var colorMiss = betColors.some(function (color) {
+      return colorOf(number) !== color && (colorOf(near(1)) === color || colorOf(near(-1)) === color);
+    });
+    return colorMiss && (number === 0 || Math.random() < COLOR_TEASE_SHARE);
+  }
+
+  // spinTo turns the wheel (always forward, several full turns) so that
+  // number's pocket stops under the pointer at the top. The number is the
+  // server's; on a near miss the wheel only takes its time over the last
+  // pockets — it still stops exactly there.
+  function spinTo(number, betNumbers, betColors, done) {
     var index = WHEEL_ORDER.indexOf(number);
     var target = ((-index * STEP) % 360 + 360) % 360;
     var current = ((rotation % 360) + 360) % 360;
@@ -798,10 +834,31 @@ function casinoSha256Hex(text) {
     rotation += 360 * 5 + ((target - current + 360) % 360) + jitter;
 
     var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var duration = reduceMotion ? 300 : SPIN_MS;
-    rotor.style.transitionDuration = duration + "ms";
-    rotor.style.transform = "rotate(" + rotation + "deg)";
-    setTimeout(done, duration + 50);
+    var wheelBlock = root.querySelector(".roulette-wheel-block");
+    rotor.style.transitionTimingFunction = "";
+
+    if (reduceMotion || !nearMiss(number, betNumbers, betColors)) {
+      var duration = reduceMotion ? 300 : SPIN_MS;
+      rotor.style.transitionDuration = duration + "ms";
+      rotor.style.transform = "rotate(" + rotation + "deg)";
+      setTimeout(done, duration + 50);
+      return;
+    }
+
+    // Near miss: roll to two and a half pockets before the end, then crawl.
+    rotor.style.transitionDuration = SPIN_MS + "ms";
+    rotor.style.transform = "rotate(" + (rotation - TEASE_POCKETS * STEP) + "deg)";
+    setTimeout(function () {
+      wheelBlock.classList.add("roulette-tease");
+      rotor.style.transitionTimingFunction = "cubic-bezier(0.3, 0.25, 0.3, 1)";
+      rotor.style.transitionDuration = TEASE_MS + "ms";
+      rotor.style.transform = "rotate(" + rotation + "deg)";
+    }, SPIN_MS);
+    setTimeout(function () {
+      wheelBlock.classList.remove("roulette-tease");
+      rotor.style.transitionTimingFunction = "";
+      done();
+    }, SPIN_MS + TEASE_MS + 50);
   }
 
   // --- bets ---
@@ -945,7 +1002,9 @@ function casinoSha256Hex(text) {
           throw new Error(json.error);
         }
 
-        spinTo(json.spin.number, function () {
+        var betNumbers = Object.keys(bets).filter(function (key) { return key.charAt(0) === "n"; }).map(function (key) { return parseInt(key.slice(1), 10); });
+        var betColors = Object.keys(bets).filter(function (key) { return key === "red" || key === "black"; });
+        spinTo(json.spin.number, betNumbers, betColors, function () {
           showResult(json.spin);
           balance = json.balanceRaw;
           casinoShowBalance(root, balance, json.spin.isWin ? "win" : "loss");
@@ -1063,6 +1122,9 @@ function casinoSha256Hex(text) {
   var COPIES = 8;
   var LINE_COUNT = 5;
   var DURATIONS = [1600, 2100, 2600];
+  var TEASE_CELLS = 4;
+  var TEASE_MS = 2400;
+  var BED = "🛌";
 
   var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
   var seedHash = root.getAttribute("data-seed-hash");
@@ -1122,19 +1184,49 @@ function casinoSha256Hex(text) {
     });
   }
 
+  // teases: the first two reels already line up two of the same paying
+  // symbol on some line, so the last reel decides a win. That's true of
+  // winning and losing spins alike — the reels don't hint at the outcome.
+  function teases(stops) {
+    return LINES.some(function (rows) {
+      var first = STRIPS[0][(stops[0] + rows[0]) % REEL];
+      var second = STRIPS[1][(stops[1] + rows[1]) % REEL];
+      return first === second && first !== BED;
+    });
+  }
+
+  // rollTo rolls every reel to the server's stops. When the last reel
+  // decides a win, it rolls longer and crawls over its last cells — it
+  // still lands on exactly the same stop.
   function rollTo(stops, done) {
     var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var tease = !reduceMotion && teases(stops);
+    var reels = root.querySelectorAll(".slots-reel");
     var longest = 0;
     stops.forEach(function (stop, reel) {
       // Start from the second copy, roll 3 + reel full turns, land on stop.
       place(reel, positions[reel] % REEL + REEL, 0);
       strips[reel].getBoundingClientRect(); // apply the jump before the roll starts
+      var target = REEL + REEL * (3 + reel) + stop;
       var duration = reduceMotion ? 200 : DURATIONS[reel];
-      place(reel, REEL + REEL * (3 + reel) + stop, duration);
+
+      if (tease && reel === stops.length - 1) {
+        place(reel, target - TEASE_CELLS, duration);
+        setTimeout(function () {
+          reels[reel].classList.add("slots-reel-tease");
+          strips[reel].style.transitionTimingFunction = "cubic-bezier(0.3, 0.25, 0.3, 1)";
+          place(reel, target, TEASE_MS);
+        }, duration);
+        duration += TEASE_MS;
+      } else {
+        place(reel, target, duration);
+      }
       longest = Math.max(longest, duration);
     });
 
     setTimeout(function () {
+      reels.forEach(function (reel) { reel.classList.remove("slots-reel-tease"); });
+      strips.forEach(function (strip) { strip.style.transitionTimingFunction = ""; });
       stops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
       done();
     }, longest + 50);

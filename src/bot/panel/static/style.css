@@ -1299,3 +1299,18 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
   .lottery-tickets { --lottery-cell: 64px; gap: 8px; }
   .lottery-tickets.lottery-many { --lottery-cell: 44px; }
 }
+
+/* Near-miss suspense: the deciding reel / the wheel glows while it crawls. */
+.slots-reel-tease { animation: casino-tease 0.6s ease-in-out infinite alternate; }
+.roulette-tease .roulette-wheel { animation: casino-tease-wheel 0.6s ease-in-out infinite alternate; }
+@keyframes casino-tease {
+  from { box-shadow: 0 0 0 1px var(--accent); }
+  to { box-shadow: 0 0 0 2px var(--accent), 0 0 16px var(--accent); }
+}
+@keyframes casino-tease-wheel {
+  from { filter: drop-shadow(0 0 0 var(--accent)); }
+  to { filter: drop-shadow(0 0 10px var(--accent)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slots-reel-tease, .roulette-tease .roulette-wheel { animation: none; }
+}
