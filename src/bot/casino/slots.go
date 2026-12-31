@@ -7,14 +7,17 @@ import (
 	"errors"
 )
 
-// Slots: three reels seen through a 3×3 window, five lines — the three
-// rows and the two diagonals. The bet is per line, the stake is 5× that.
+// Slots: three reels seen through a 3×3 window, up to five lines — the
+// three rows and the two diagonals. The player picks how many lines play
+// (1–5, in slotsLines order); the bet is per line, the stake is the line
+// bet × the lines played, and only played lines pay.
 //
 // Every line takes one cell from each reel, and each reel stops on a
 // uniformly random position independently of the others, so every line on
 // its own is exactly a one-line game on these strips: the order of symbols
 // on a strip doesn't change the odds, only the counts do. That makes the
-// return exact: 31621/32768 ≈ 96.50% (see TestSlotsReturnIsExact).
+// return exact — 31621/32768 ≈ 96.50% — however many lines are played
+// (see TestSlotsReturnIsExact).
 
 // Symbols, as single letters so a strip reads as a string. SymbolJackpot
 // is drawn as the player's own fraction icon.
@@ -53,7 +56,9 @@ var slotsJackpotCountPays = map[int]int64{1: 2, 2: 20}
 
 const SlotsLineCount = 5
 
-// slotsLines: for each line, which row (0 = top) it takes on each reel.
+// slotsLines: for each line, which row (0 = top) it takes on each reel —
+// in the order they're switched on: 1 line plays the middle row, 3 all
+// rows, 5 the diagonals too.
 var slotsLines = [SlotsLineCount][3]int{
 	{1, 1, 1}, // middle row
 	{0, 0, 0}, // top row
@@ -67,6 +72,15 @@ var slotsLines = [SlotsLineCount][3]int{
 const maxLineBet = int64(100_000_000_000_000)
 
 var ErrBadLineBet = errors.New("ставка на линию — целое число от 1")
+var ErrBadLineCount = errors.New("линий — от 1 до 5")
+
+func ValidLineCount(lines int) error {
+	if (lines < 1 || lines > SlotsLineCount) {
+		return ErrBadLineCount
+	}
+
+	return nil
+}
 
 func ValidLineBet(lineBet int64) error {
 	if (lineBet < 1 || lineBet > maxLineBet) {
@@ -129,10 +143,11 @@ type SlotsLineWin struct {
 	Multiplier int64 `json:"multiplier"`
 }
 
-// SlotsWins lists the winning lines of a window, in line order.
-func SlotsWins(window [3][3]byte) []SlotsLineWin {
+// SlotsWins lists the winning lines of a window among the first lines
+// played, in line order.
+func SlotsWins(window [3][3]byte, lines int) []SlotsLineWin {
 	wins := []SlotsLineWin{}
-	for line, rows := range slotsLines {
+	for line, rows := range slotsLines[:lines] {
 		symbols := [3]byte{}
 		for reel, row := range rows {
 			symbols[reel] = window[row][reel]
@@ -145,10 +160,11 @@ func SlotsWins(window [3][3]byte) []SlotsLineWin {
 	return wins
 }
 
-// SlotsPayout is the total paid for a window at lineBet per line.
-func SlotsPayout(window [3][3]byte, lineBet int64) int64 {
+// SlotsPayout is the total paid for a window at lineBet on each of the
+// first lines played.
+func SlotsPayout(window [3][3]byte, lineBet int64, lines int) int64 {
 	var payout int64
-	for _, win := range SlotsWins(window) {
+	for _, win := range SlotsWins(window, lines) {
 		payout += win.Multiplier * lineBet
 	}
 

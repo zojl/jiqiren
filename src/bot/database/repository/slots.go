@@ -26,17 +26,20 @@ type SlotsSpinResult struct {
 	Replayed bool
 }
 
-// SpinSlots plays one spin at lineBet per line on the seed whose hash the
-// player was shown — the same single locked transaction as SpinRoulette:
-// take the seed, compute the stops, debit 5 × lineBet, pay the winning
-// lines, store the spin with the revealed seed, replace the seed. Any
-// failure leaves the seed as it was; repeating a played shownHash replays
-// that spin.
-func SpinSlots(userId uint, shownHash string, clientSeed string, lineBet int64) (*SlotsSpinResult, error) {
+// SpinSlots plays one spin at lineBet on each of the first lines (1–5) on
+// the seed whose hash the player was shown — the same single locked
+// transaction as SpinRoulette: take the seed, compute the stops, debit
+// lines × lineBet, pay the winning lines played, store the spin with the
+// revealed seed, replace the seed. Any failure leaves the seed as it was;
+// repeating a played shownHash replays that spin.
+func SpinSlots(userId uint, shownHash string, clientSeed string, lineBet int64, lines int) (*SlotsSpinResult, error) {
 	if (!casino.ValidClientSeed(clientSeed)) {
 		return nil, errors.New("casino: invalid client seed")
 	}
 	if err := casino.ValidLineBet(lineBet); (err != nil) {
+		return nil, err
+	}
+	if err := casino.ValidLineCount(lines); (err != nil) {
 		return nil, err
 	}
 
@@ -64,7 +67,7 @@ func SpinSlots(userId uint, shownHash string, clientSeed string, lineBet int64) 
 		}
 
 		stops := casino.SlotsStops(serverSeed, clientSeed)
-		stake := lineBet * casino.SlotsLineCount
+		stake := lineBet * int64(lines)
 		spin := model.CasinoSlotsSpin{
 			UserId: userId,
 			ServerSeed: serverSeed,
@@ -72,8 +75,9 @@ func SpinSlots(userId uint, shownHash string, clientSeed string, lineBet int64) 
 			ClientSeed: clientSeed,
 			Stops: FormatSlotsStops(stops),
 			LineBet: lineBet,
+			Lines: lines,
 			Stake: stake,
-			Payout: casino.SlotsPayout(casino.SlotsWindow(stops), lineBet),
+			Payout: casino.SlotsPayout(casino.SlotsWindow(stops), lineBet, lines),
 		}
 		if err := tx.Create(&spin).Error; (err != nil) {
 			return err

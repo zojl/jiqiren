@@ -107,6 +107,8 @@ type CasinoSlotsSpin struct {
 	ClientSeed string `gorm:"not null;size:256"`
 	Stops string `gorm:"not null;size:16"`
 	LineBet int64 `gorm:"not null"`
+	// Lines played (1–5); spins from before the choice existed played 5.
+	Lines int `gorm:"not null;default:5"`
 	Stake int64 `gorm:"not null"`
 	Payout int64 `gorm:"not null"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_slots_spins_user_created,priority:2"`

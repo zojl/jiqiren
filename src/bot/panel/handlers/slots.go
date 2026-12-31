@@ -75,6 +75,7 @@ type slotsSpinView struct {
 	Window [3]string `json:"window"`
 	Wins []slotsWinView `json:"wins"`
 	LineBet string `json:"lineBet"`
+	Lines int `json:"lines"`
 	Stake string `json:"stake"`
 	Payout string `json:"payout"`
 	Net string `json:"net"`
@@ -87,6 +88,10 @@ type slotsSpinView struct {
 func buildSlotsSpinView(spin model.CasinoSlotsSpin, jackpotIcon string) slotsSpinView {
 	stops, _ := repository.ParseSlotsStops(spin.Stops)
 	window := casino.SlotsWindow(stops)
+	lines := spin.Lines
+	if (casino.ValidLineCount(lines) != nil) {
+		lines = casino.SlotsLineCount
+	}
 
 	view := slotsSpinView{
 		Id: spin.Id,
@@ -94,6 +99,7 @@ func buildSlotsSpinView(spin model.CasinoSlotsSpin, jackpotIcon string) slotsSpi
 		Stops: stops,
 		Wins: []slotsWinView{},
 		LineBet: groupThousands(uint64(spin.LineBet)),
+		Lines: lines,
 		Stake: groupThousands(uint64(spin.Stake)),
 		Payout: groupThousands(uint64(spin.Payout)),
 		Net: formatSignedMoney(spin.Payout - spin.Stake),
@@ -107,7 +113,7 @@ func buildSlotsSpinView(spin model.CasinoSlotsSpin, jackpotIcon string) slotsSpi
 		view.Window[row] = slotsEmojiString(string(window[row][:]), jackpotIcon)
 	}
 
-	for _, win := range casino.SlotsWins(window) {
+	for _, win := range casino.SlotsWins(window, lines) {
 		view.Wins = append(view.Wins, slotsWinView{Line: win.Line, Multiplier: win.Multiplier, Payout: groupThousands(uint64(win.Multiplier * spin.LineBet))})
 	}
 
@@ -132,6 +138,7 @@ type slotsPageData struct {
 	Strips [3]string
 	Paytable []slotsPayView
 	Spins []slotsSpinView
+	LineCounts []int
 }
 
 func SlotsPage(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +165,9 @@ func SlotsPage(w http.ResponseWriter, r *http.Request) {
 		BalanceRaw: balance,
 		SeedHash: seedHash,
 		JackpotIcon: jackpotIcon,
+	}
+	for lines := 1; lines <= casino.SlotsLineCount; lines++ {
+		data.LineCounts = append(data.LineCounts, lines)
 	}
 
 	strips := [3][]string{}
@@ -187,6 +197,7 @@ type slotsSpinRequest struct {
 	SeedHash string `json:"seedHash"`
 	ClientSeed string `json:"clientSeed"`
 	LineBet int64 `json:"lineBet"`
+	Lines int `json:"lines"`
 }
 
 type slotsSpinResponse struct {
@@ -229,12 +240,17 @@ func SlotsSpin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := casino.ValidLineCount(request.Lines); (err != nil) {
+		reply(http.StatusBadRequest, slotsSpinResponse{Error: err.Error()})
+		return
+	}
+
 	if (!casino.ValidClientSeed(request.ClientSeed)) {
 		reply(http.StatusBadRequest, slotsSpinResponse{Error: "client seed: 1–64 символа, без пробелов по краям"})
 		return
 	}
 
-	result, err := repository.SpinSlots(user.Id, request.SeedHash, request.ClientSeed, request.LineBet)
+	result, err := repository.SpinSlots(user.Id, request.SeedHash, request.ClientSeed, request.LineBet, request.Lines)
 	switch {
 	case (err == nil):
 	case errors.Is(err, repository.ErrInsufficientFunds):

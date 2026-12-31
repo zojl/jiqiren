@@ -175,17 +175,22 @@ def spin(server_seed, client_seed):
       <div class="slots-reel"><div class="slots-strip"></div></div>
       <div class="slots-reel"><div class="slots-strip"></div></div>
       <div class="slots-reel"><div class="slots-strip"></div></div>
+      <svg class="slots-lines" aria-hidden="true"></svg>
     </div>
     <div class="slots-result" data-field="result" aria-live="polite"></div>
 
     <div class="roulette-actions">
+      <span class="lottery-counts" role="group" aria-label="сколько линий">{{range .LineCounts}}<button type="button" class="btn lottery-count{{if eq . 5}} selected{{end}}" data-lines="{{.}}">{{.}}</button>{{end}}</span>
+      <span class="hint" data-field="linesLabel">5 линий</span>
+    </div>
+    <div class="roulette-actions">
       <label class="hint">на линию <input type="number" name="lineBet" min="1" step="1" value="10" inputmode="numeric"></label>
-      <span class="hint">за спин: <span data-field="stake">50</span>💵</span>
+      <span class="hint">ставка: <span data-field="stake">10 × 5 = 50</span>💵</span>
       <button type="button" class="btn roulette-spin" data-action="spin">крутить</button>
     </div>
   </div>
 
-  <p class="hint slots-paytable">5 линий: 3 ряда и 2 диагонали. За линию: {{range $i, $pay := .Paytable}}{{if $i}} · {{end}}<span class="nowrap">{{$pay.Symbols}} ×{{$pay.Multiplier}}</span>{{end}}.</p>
+  <p class="hint slots-paytable">Линии включаются по порядку: 1 — средний ряд, 2 — верхний, 3 — нижний, 4 и 5 — диагонали. Платят только выбранные. За линию: {{range $i, $pay := .Paytable}}{{if $i}} · {{end}}<span class="nowrap">{{$pay.Symbols}} ×{{$pay.Multiplier}}</span>{{end}}.</p>
 
   <details class="roulette-fairness">
     <summary>🔐 проверка честности</summary>

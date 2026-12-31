@@ -1201,6 +1201,11 @@ table.roulette-history td:nth-child(2) { white-space: normal; }
 }
 /* Each reel is its own vertical band, shaded at the sides like a drum,
    with the symbols fading into darkness above and below the window. */
+.slots-window { position: relative; }
+/* The played lines, drawn faintly over the reels (above the edge shadows). */
+.slots-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
+.slots-lines polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+.slots-lines text { fill: var(--accent); font-size: 11px; dominant-baseline: central; text-anchor: middle; opacity: 0.8; }
 .slots-reel {
   position: relative;
   height: calc(var(--slot-cell) * 3);

@@ -1156,8 +1156,9 @@ function casinoSha256Hex(text) {
   var JACKPOT = root.getAttribute("data-jackpot");
   var REEL = 32;
   var COPIES = 8;
-  var LINE_COUNT = 5;
   var DURATIONS = [1600, 2100, 2600];
+  var lines = LINES.length;
+  var linesSvg = root.querySelector(".slots-lines");
   var TEASE_CELLS = 4;
   var TEASE_MS = 2400;
   var BED = "🛌";
@@ -1203,9 +1204,43 @@ function casinoSha256Hex(text) {
     return value >= 1 ? value : 0;
   }
 
+  function linesWord(count) {
+    return count === 1 ? "линия" : (count < 5 ? "линии" : "линий");
+  }
+
   function renderStake() {
-    field("stake").textContent = casinoGroupThousands(lineBet() * LINE_COUNT);
+    field("stake").textContent = casinoGroupThousands(lineBet()) + " × " + lines + " = " + casinoGroupThousands(lineBet() * lines);
+    field("linesLabel").textContent = lines + " " + linesWord(lines);
     spinButton.disabled = spinning || lineBet() === 0;
+    root.querySelectorAll("[data-lines]").forEach(function (button) {
+      button.classList.toggle("selected", parseInt(button.getAttribute("data-lines"), 10) === lines);
+      button.disabled = spinning;
+    });
+  }
+
+  // drawLines traces the played lines through the middle of their cells,
+  // numbered at the window's edge.
+  function drawLines() {
+    var windowBox = root.querySelector(".slots-window").getBoundingClientRect();
+    var reelBoxes = Array.prototype.map.call(root.querySelectorAll(".slots-reel"), function (reel) { return reel.getBoundingClientRect(); });
+    var cell = cellHeight();
+    linesSvg.setAttribute("viewBox", "0 0 " + windowBox.width + " " + windowBox.height);
+    var parts = [];
+    LINES.slice(0, lines).forEach(function (rows, line) {
+      var points = rows.map(function (row, reel) {
+        var box = reelBoxes[reel];
+        return [box.left - windowBox.left + box.width / 2, box.top - windowBox.top + (row + 0.5) * cell];
+      });
+      parts.push('<polyline points="' + points.map(function (point) { return point.join(","); }).join(" ") + '" />');
+      // Rows are numbered on the left; the diagonals, which start where
+      // rows do, on the right where they end.
+      var left = (reelBoxes[0].left - windowBox.left) / 2;
+      var right = windowBox.width - (windowBox.right - reelBoxes[2].right) / 2;
+      var diagonal = rows[0] !== rows[2];
+      var anchor = diagonal ? points[2] : points[0];
+      parts.push('<text x="' + (diagonal ? right : left) + '" y="' + anchor[1] + '">' + (line + 1) + "</text>");
+    });
+    linesSvg.innerHTML = parts.join("");
   }
 
   function clearHits() {
@@ -1233,7 +1268,7 @@ function casinoSha256Hex(text) {
   // symbol on some line, so the last reel decides a win. That's true of
   // winning and losing spins alike — the reels don't hint at the outcome.
   function teases(stops) {
-    return LINES.some(function (rows) {
+    return LINES.slice(0, lines).some(function (rows) {
       var first = STRIPS[0][(stops[0] + rows[0]) % REEL];
       var second = STRIPS[1][(stops[1] + rows[1]) % REEL];
       return first === second && first !== BED;
@@ -1319,13 +1354,23 @@ function casinoSha256Hex(text) {
   }
 
   lineBetInput.addEventListener("input", renderStake);
+  root.querySelectorAll("[data-lines]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      if (!spinning) {
+        lines = parseInt(button.getAttribute("data-lines"), 10);
+        renderStake();
+        drawLines();
+      }
+    });
+  });
+  window.addEventListener("resize", drawLines);
 
   spinButton.addEventListener("click", function () {
     var bet = lineBet();
     if (spinning || bet === 0) {
       return;
     }
-    if (bet * LINE_COUNT > balance) {
+    if (bet * lines > balance) {
       showErrorPopup("Не хватает денег на балансе");
       return;
     }
@@ -1333,14 +1378,14 @@ function casinoSha256Hex(text) {
     spinning = true;
     renderStake();
     clearHits();
-    casinoShowBalance(root, balance - bet * LINE_COUNT);
+    casinoShowBalance(root, balance - bet * lines);
     field("result").textContent = "";
 
     fetch(root.getAttribute("data-spin-url"), {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seedHash: seedHash, clientSeed: clientSeedInput.value, lineBet: bet })
+      body: JSON.stringify({ seedHash: seedHash, clientSeed: clientSeedInput.value, lineBet: bet, lines: lines })
     })
       .then(function (response) { return response.json(); })
       .then(function (json) {
@@ -1446,6 +1491,7 @@ function casinoSha256Hex(text) {
   var initialStops = latest ? latest.getAttribute("data-stops").split(",").map(Number) : [0, 0, 0];
   initialStops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
   renderStake();
+  drawLines();
 })();
 
 // Instant lottery: up to six tickets are bought (and settled) at once;

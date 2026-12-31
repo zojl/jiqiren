@@ -641,7 +641,7 @@ func TestSlotsSpinIsVerifiableAndSettled(t *testing.T) {
 		t.Fatal("slots and roulette must have their own seeds")
 	}
 
-	result, err := repository.SpinSlots(user.Id, shown, "my seed", 10)
+	result, err := repository.SpinSlots(user.Id, shown, "my seed", 10, 5)
 	if (err != nil) {
 		t.Fatal(err)
 	}
@@ -650,7 +650,7 @@ func TestSlotsSpinIsVerifiableAndSettled(t *testing.T) {
 	if (casino.ServerSeedHash(spin.ServerSeed) != shown || spin.Stops != repository.FormatSlotsStops(stops)) {
 		t.Fatal("the revealed seed must match the shown hash and give the stored stops")
 	}
-	if (spin.Stake != 50 || spin.Payout != casino.SlotsPayout(casino.SlotsWindow(stops), 10)) {
+	if (spin.Stake != 50 || spin.Lines != 5 || spin.Payout != casino.SlotsPayout(casino.SlotsWindow(stops), 10, 5)) {
 		t.Fatalf("stake %d, payout %d", spin.Stake, spin.Payout)
 	}
 	if (result.NextSeedHash == shown) {
@@ -671,7 +671,7 @@ func TestSlotsSpinIsVerifiableAndSettled(t *testing.T) {
 func TestSlotsRefusalKeepsTheSeed(t *testing.T) {
 	user := fundedUser(t, 49)
 	shown, _ := repository.PendingSlotsSeedHash(user.Id)
-	if _, err := repository.SpinSlots(user.Id, shown, "seed", 10); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+	if _, err := repository.SpinSlots(user.Id, shown, "seed", 10, 5); (!errors.Is(err, repository.ErrInsufficientFunds)) {
 		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
 	}
 	if after, _ := repository.PendingSlotsSeedHash(user.Id); (after != shown) {
@@ -690,7 +690,7 @@ func TestConcurrentRepeatedSlotsSpinPlaysOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			result, err := repository.SpinSlots(user.Id, shown, "seed", 20)
+			result, err := repository.SpinSlots(user.Id, shown, "seed", 20, 5)
 			if (err != nil) {
 				t.Error(err)
 				return
@@ -726,7 +726,7 @@ func TestConcurrentSlotsSpinsNeverOverdraw(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				_, err = repository.SpinSlots(user.Id, shown, "seed", 10)
+				_, err = repository.SpinSlots(user.Id, shown, "seed", 10, 5)
 				if (err == nil || errors.Is(err, repository.ErrInsufficientFunds)) {
 					return
 				}
@@ -1393,5 +1393,26 @@ func TestTopLeverageWins(t *testing.T) {
 	// +20% at ×10 on 50 000: 100 000 profit − fees and funding.
 	if (len(mine) != 1 || mine[0].Username != "Spekulyant" || mine[0].Leverage != 10 || mine[0].Net < 99_000) {
 		t.Fatalf("mine = %+v", mine)
+	}
+}
+
+// One line played: the stake is the line bet, and only the middle row pays.
+func TestSlotsSpinOnOneLine(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, _ := repository.PendingSlotsSeedHash(user.Id)
+
+	result, err := repository.SpinSlots(user.Id, shown, "one line", 10, 1)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	spin := result.Spin
+	stops := casino.SlotsStops(spin.ServerSeed, "one line")
+	if (spin.Lines != 1 || spin.Stake != 10 || spin.Payout != casino.SlotsPayout(casino.SlotsWindow(stops), 10, 1)) {
+		t.Fatalf("spin = %+v", spin)
+	}
+	assertLedgerMatches(t, user, 1000-10+spin.Payout)
+
+	if _, err := repository.SpinSlots(user.Id, result.NextSeedHash, "seed", 10, 6); (err == nil) {
+		t.Fatal("six lines accepted")
 	}
 }
