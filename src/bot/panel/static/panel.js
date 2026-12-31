@@ -708,6 +708,43 @@ function casinoShowBalance(root, raw, flash) {
   }
 }
 
+// casinoTween animates over duration ms in script, frame by frame:
+// render(position(t)) at every frame, then done().
+function casinoTween(duration, position, render, done) {
+  var start = null;
+  function frame(now) {
+    if (start === null) {
+      start = now;
+    }
+    var t = Math.min(duration, now - start);
+    render(position(t));
+    if (t < duration) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    done();
+  }
+  requestAnimationFrame(frame);
+}
+
+// casinoTeaseCurve is the distance covered t ms into a roll that eases
+// out over fast ms to within crawl of total, then crawls the rest over
+// slow ms — without stopping in between: the first part (a cubic Hermite
+// curve) slows down to exactly the speed the crawl starts at.
+function casinoTeaseCurve(total, crawl, fast, slow) {
+  var main = total - crawl;
+  var startSpeed = 2.5 * main / fast;
+  var crawlSpeed = 2 * crawl / slow; // the crawl decelerates evenly to zero
+  return function (t) {
+    if (t <= fast) {
+      var s = t / fast, s2 = s * s, s3 = s2 * s;
+      return (s3 - 2 * s2 + s) * fast * startSpeed + (3 * s2 - 2 * s3) * main + (s3 - s2) * fast * crawlSpeed;
+    }
+    var u = Math.min(1, (t - fast) / slow);
+    return main + crawl * (1 - (1 - u) * (1 - u));
+  };
+}
+
 function casinoSha256Hex(text) {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(casinoHex);
 }
@@ -831,11 +868,11 @@ function casinoSha256Hex(text) {
     var target = ((-index * STEP) % 360 + 360) % 360;
     var current = ((rotation % 360) + 360) % 360;
     var jitter = (Math.random() - 0.5) * STEP * 0.6;
+    var from = rotation;
     rotation += 360 * 5 + ((target - current + 360) % 360) + jitter;
 
     var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var wheelBlock = root.querySelector(".roulette-wheel-block");
-    rotor.style.transitionTimingFunction = "";
 
     if (reduceMotion || !nearMiss(number, betNumbers, betColors)) {
       var duration = reduceMotion ? 300 : SPIN_MS;
@@ -845,20 +882,18 @@ function casinoSha256Hex(text) {
       return;
     }
 
-    // Near miss: roll to two and a half pockets before the end, then crawl.
-    rotor.style.transitionDuration = SPIN_MS + "ms";
-    rotor.style.transform = "rotate(" + (rotation - TEASE_POCKETS * STEP) + "deg)";
-    setTimeout(function () {
-      wheelBlock.classList.add("roulette-tease");
-      rotor.style.transitionTimingFunction = "cubic-bezier(0.3, 0.25, 0.3, 1)";
-      rotor.style.transitionDuration = TEASE_MS + "ms";
-      rotor.style.transform = "rotate(" + rotation + "deg)";
-    }, SPIN_MS);
-    setTimeout(function () {
+    // Near miss: one continuous roll that crawls over the last two and a
+    // half pockets, driven frame by frame (a CSS transition can't slow
+    // into a crawl without stopping first).
+    rotor.style.transitionDuration = "0ms";
+    var curve = casinoTeaseCurve(rotation - from, TEASE_POCKETS * STEP, SPIN_MS, TEASE_MS);
+    setTimeout(function () { wheelBlock.classList.add("roulette-tease"); }, SPIN_MS);
+    casinoTween(SPIN_MS + TEASE_MS, curve, function (distance) {
+      rotor.style.transform = "rotate(" + (from + distance) + "deg)";
+    }, function () {
       wheelBlock.classList.remove("roulette-tease");
-      rotor.style.transitionTimingFunction = "";
       done();
-    }, SPIN_MS + TEASE_MS + 50);
+    });
   }
 
   // --- bets ---
@@ -1211,12 +1246,11 @@ function casinoSha256Hex(text) {
       var duration = reduceMotion ? 200 : DURATIONS[reel];
 
       if (tease && reel === stops.length - 1) {
-        place(reel, target - TEASE_CELLS, duration);
-        setTimeout(function () {
-          reels[reel].classList.add("slots-reel-tease");
-          strips[reel].style.transitionTimingFunction = "cubic-bezier(0.3, 0.25, 0.3, 1)";
-          place(reel, target, TEASE_MS);
-        }, duration);
+        // One continuous roll that crawls over the last cells, frame by frame.
+        var from = positions[reel];
+        var curve = casinoTeaseCurve(target - from, TEASE_CELLS, duration, TEASE_MS);
+        setTimeout(function () { reels[reel].classList.add("slots-reel-tease"); }, duration);
+        casinoTween(duration + TEASE_MS, curve, function (distance) { place(reel, from + distance, 0); }, function () {});
         duration += TEASE_MS;
       } else {
         place(reel, target, duration);
@@ -1226,7 +1260,6 @@ function casinoSha256Hex(text) {
 
     setTimeout(function () {
       reels.forEach(function (reel) { reel.classList.remove("slots-reel-tease"); });
-      strips.forEach(function (strip) { strip.style.transitionTimingFunction = ""; });
       stops.forEach(function (stop, reel) { place(reel, REEL + stop, 0); });
       done();
     }, longest + 50);
