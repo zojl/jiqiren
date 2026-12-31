@@ -280,6 +280,14 @@ func TopUpCasinoBattleReward(userId uint, now time.Time) (int64, error) {
 		}
 		report := reports[0]
 
+		// Only a report that itself paid (half) for this battle can be
+		// topped up. A report stored before the casino existed, or one
+		// that paid nothing, has no battle entry — and must not turn the
+		// next profile into a full payout for that battle.
+		if paid, err := hasLedgerKey(tx, casino.BattleKey(userId, battleDate)); (err != nil || !paid) {
+			return err
+		}
+
 		hasProfile, err := hasProfileForBattle(tx, userId, battleDate)
 		if (err != nil || !hasProfile) {
 			return err

@@ -598,3 +598,31 @@ func TestWelcomeBonusOpensAnAccount(t *testing.T) {
 	}
 	assertLedgerMatches(t, user, casino.WelcomeBonus)
 }
+
+// A report stored before the casino existed (no battle entry in the
+// ledger) must not be paid by the next profile — the bug where any fresh
+// profile paid the whole last battle.
+func TestProfileDoesNotPayAReportTheCasinoNeverCredited(t *testing.T) {
+	user := newUser(t)
+	newProfile(t, user, preBattle)
+	if err := database.GetDb().Create(newReport(user, battleDate, 1000)).Error; (err != nil) {
+		t.Fatal(err)
+	}
+
+	// A fresh profile the next morning, before the next battle.
+	newProfile(t, user, now.Add(15*time.Hour))
+	if topUp, err := repository.TopUpCasinoBattleReward(user.Id, now.Add(15*time.Hour)); (err != nil || topUp != 0) {
+		t.Fatalf("top-up = %d, err = %v, want nothing", topUp, err)
+	}
+	assertLedgerMatches(t, user, 0)
+}
+
+// A report paid in full leaves nothing to top up, whatever comes next.
+func TestProfileAfterAFullPaymentPaysNothing(t *testing.T) {
+	user := fundedUser(t, 1000)
+	newProfile(t, user, now.Add(15*time.Hour))
+	if topUp, err := repository.TopUpCasinoBattleReward(user.Id, now.Add(15*time.Hour)); (err != nil || topUp != 0) {
+		t.Fatalf("top-up = %d, err = %v", topUp, err)
+	}
+	assertLedgerMatches(t, user, 1000)
+}
