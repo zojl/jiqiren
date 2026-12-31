@@ -12,7 +12,7 @@ func position(t *testing.T, side string, leverage int, margin int64, entry strin
 }
 
 func TestValidLeveragePosition(t *testing.T) {
-	for _, leverage := range []int{2, 5, 10} {
+	for _, leverage := range []int{2, 5, 10, 20, 50} {
 		if (ValidLeveragePosition(LeverageLong, leverage, 100) != nil || ValidLeveragePosition(LeverageShort, leverage, 100) != nil) {
 			t.Fatalf("×%d refused", leverage)
 		}
@@ -21,7 +21,7 @@ func TestValidLeveragePosition(t *testing.T) {
 		side string
 		leverage int
 		margin int64
-	}{{"long", 3, 100}, {"long", 100, 100}, {"up", 10, 100}, {"long", 10, 0}, {"short", 2, -5}, {"long", 2, maxLeverageMargin + 1}}
+	}{{"long", 3, 100}, {"long", 100, 100}, {"long", 25, 100}, {"up", 10, 100}, {"long", 10, 0}, {"short", 2, -5}, {"long", 2, maxLeverageMargin + 1}}
 	for _, b := range bad {
 		if (ValidLeveragePosition(b.side, b.leverage, b.margin) == nil) {
 			t.Errorf("%+v accepted", b)
@@ -81,6 +81,15 @@ func TestLeverageLiquidation(t *testing.T) {
 		t.Fatal("a long's liquidation price must rise as funding accrues")
 	}
 
+	// ×50: 50 000 notional, 50 closing fee — a 1.9% fall takes it all.
+	wild := position(t, LeverageLong, 50, 1000, "50000")
+	if (wild.LiquidationPrice(now).FloatString(2) != "49050.00" || !wild.Liquidated(mustPrice(t, "49050"), now) || wild.Liquidated(mustPrice(t, "49100"), now)) {
+		t.Fatalf("×50 liquidation price %s", wild.LiquidationPrice(now).FloatString(2))
+	}
+	if (TradeFee(wild.Notional()) != 50 || wild.Funding(now.Add(time.Hour)) != 5) {
+		t.Fatal("×50 fees")
+	}
+
 	// ×2 is far safer: the price has to halve.
 	safe := position(t, LeverageLong, 2, 1000, "50000")
 	if (safe.Liquidated(mustPrice(t, "30000"), now) || !safe.Liquidated(mustPrice(t, "25010"), now)) {
@@ -91,7 +100,7 @@ func TestLeverageLiquidation(t *testing.T) {
 // Opening and closing straight away at the same price always costs both
 // fees: no free round trips.
 func TestLeverageRoundTripCostsTheFees(t *testing.T) {
-	for _, leverage := range []int{2, 5, 10} {
+	for _, leverage := range []int{2, 5, 10, 20, 50} {
 		for _, margin := range []int64{1, 7, 100, 12345, 1_000_000} {
 			p := position(t, LeverageLong, leverage, margin, "1611.26")
 			if (p.Payout(mustPrice(t, "1611.26"), leverageOpened) != margin-TradeFee(p.Notional()) && margin > TradeFee(p.Notional())) {

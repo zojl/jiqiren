@@ -91,7 +91,7 @@ func TestLeverageTopAndPage(t *testing.T) {
 	}
 
 	page := render(t, "casino_crypto", cryptoPageData{Tabs: casinoTabsData{Active: "crypto"}, Coins: buildCryptoCoinViews(nil, stubPrices(nil)), Leverages: casino.LeverageChoices()})
-	for _, want := range []string{`data-leverage-side="short"`, `data-leverage="10"`, `class="btn lottery-count selected" data-leverage="2"`, `data-close-url="/panel/casino/crypto/leverage/close"`} {
+	for _, want := range []string{`data-leverage-side="short"`, `data-leverage="10"`, `data-leverage="50">×50</button>`, `class="btn lottery-count selected" data-leverage="2"`, `data-close-url="/panel/casino/crypto/leverage/close"`} {
 		if (!strings.Contains(page, want)) {
 			t.Errorf("crypto page lacks %q", want)
 		}

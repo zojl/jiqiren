@@ -23,7 +23,7 @@ const (
 	LeverageShort = "short"
 )
 
-var leverageChoices = []int{2, 5, 10}
+var leverageChoices = []int{2, 5, 10, 20, 50}
 
 func LeverageChoices() []int {
 	return leverageChoices

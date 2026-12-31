@@ -251,7 +251,7 @@ func LeverageOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := casino.ValidLeveragePosition(request.Side, request.Leverage, request.Margin); (err != nil) {
-		reply(http.StatusBadRequest, leverageTradeResponse{Error: "Некорректная позиция: залог — целое число от 1, плечо 2×, 5× или 10×"})
+		reply(http.StatusBadRequest, leverageTradeResponse{Error: "Некорректная позиция: залог — целое число от 1, плечо 2×, 5×, 10×, 20× или 50×"})
 		return
 	}
 
