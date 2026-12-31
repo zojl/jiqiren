@@ -182,7 +182,7 @@ def spin(server_seed, client_seed):
     </div>
   </div>
 
-  <p class="hint slots-paytable">5 линий: 3 ряда и 2 диагонали. За линию: {{range $i, $pay := .Paytable}}{{if $i}} · {{end}}{{$pay.Symbols}} ×{{$pay.Multiplier}}{{end}}.</p>
+  <p class="hint slots-paytable">5 линий: 3 ряда и 2 диагонали. За линию: {{range $i, $pay := .Paytable}}{{if $i}} · {{end}}<span class="nowrap">{{$pay.Symbols}} ×{{$pay.Multiplier}}</span>{{end}}.</p>
 
   <details class="roulette-fairness">
     <summary>🔐 проверка честности</summary>

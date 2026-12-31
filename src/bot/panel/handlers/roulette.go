@@ -209,7 +209,7 @@ func rouletteBetsLabel(bets []casino.RouletteBet) string {
 		case casino.BetBlack:
 			target = "⚫"
 		}
-		parts = append(parts, target+" × "+groupThousands(uint64(bet.Amount)))
+		parts = append(parts, target+" × "+groupThousands(uint64(bet.Amount)))
 	}
 
 	return strings.Join(parts, ", ")

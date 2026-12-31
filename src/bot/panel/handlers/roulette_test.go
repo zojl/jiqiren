@@ -50,7 +50,7 @@ func TestBuildRouletteSpinView(t *testing.T) {
 	}
 
 	view := buildRouletteSpinView(spin)
-	if (view.Bets != "17 × 25, 🔴 × 1 000" || view.Color != casino.ColorBlack || view.Net != "−125" || view.IsWin) {
+	if (view.Bets != "17 × 25, 🔴 × 1 000" || view.Color != casino.ColorBlack || view.Net != "−125" || view.IsWin) {
 		t.Fatalf("view = %+v", view)
 	}
 	if (view.Date != "31.12.2026 15:00:05") {

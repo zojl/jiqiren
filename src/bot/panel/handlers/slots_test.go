@@ -53,7 +53,7 @@ func TestSlotsTemplate(t *testing.T) {
 	for _, want := range []string{
 		`<a href="/panel/casino/slots" class="active">слоты</a>`,
 		`data-seed-hash="abc123"`, `data-stops="14,6,18"`, `data-client-seed="my &#34;seed&#34;"`,
-		"🈵🈵🈵 ×2000 · 🈵 ×2", "🈵💡📦<br>🛌💎💻<br>🆒📦💡",
+		`<span class="nowrap">🈵🈵🈵 ×2000</span> · <span class="nowrap">🈵 ×2</span>`, "🈵💡📦<br>🛌💎💻<br>🆒📦💡",
 	} {
 		if (!strings.Contains(page, want)) {
 			t.Errorf("slots page lacks %q", want)

@@ -1201,7 +1201,9 @@ table.roulette-history td:nth-child(2) { white-space: normal; }
 }
 .slots-cell.slots-hit { background: var(--accent); }
 .slots-result { min-height: 1.6em; margin-top: 8px; font-size: 1.3em; }
-.slots-mini { line-height: 1.15; white-space: nowrap; }
+.slots-mini { line-height: 1.15; }
+table.roulette-history td.slots-mini { white-space: nowrap; }
+.nowrap { white-space: nowrap; }
 .slots-strips { overflow-wrap: anywhere; line-height: 1.6; }
 
 @media (max-width: 600px) {
