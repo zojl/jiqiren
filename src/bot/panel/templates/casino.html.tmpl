@@ -6,6 +6,7 @@
   <a href="/panel/casino/roulette"{{if eq .Active "roulette"}} class="active"{{end}}>рулетка</a>
   <a href="/panel/casino/slots"{{if eq .Active "slots"}} class="active"{{end}}>слоты</a>
   <a href="/panel/casino/lottery"{{if eq .Active "lottery"}} class="active"{{end}}>лотерея</a>
+  <a href="/panel/casino/crypto"{{if eq .Active "crypto"}} class="active"{{end}}>крипта</a>
   <a href="/panel/casino/top"{{if eq .Active "top"}} class="active"{{end}}>топ</a>
 </nav>
 {{end}}
@@ -373,4 +374,70 @@ def ticket(s, c, i=0):  # i — билет в покупке
 {{else}}
 <p class="hint">За последние сутки выигрышей не было.</p>
 {{end}}
+
+{{range .Holders}}
+<h2>держатели {{.Symbol}}</h2>
+{{if .Rows}}
+<div class="table-scroll">
+<table class="list casino-top">
+<thead><tr><th>#</th><th>игрок</th><th>{{.Symbol}}</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr{{if .IsMe}} class="casino-me"{{end}}><td>{{.Place}}</td><td>{{.Name}}</td><td>{{.Coins}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="hint">{{.Symbol}} пока ни у кого нет.</p>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "casino_crypto"}}
+{{template "casino_tabs" .Tabs}}
+{{template "casino_welcome" .WelcomeBonus}}
+
+<div class="crypto" data-crypto data-trade-url="/panel/casino/crypto/trade" data-prices-url="/panel/casino/crypto/prices" data-balance="{{.BalanceRaw}}">
+  <dl class="budget casino-balance">
+    <div class="budget-row"><dt>баланс</dt><dd><span data-field="balance">{{.Balance}}</span>💵</dd></div>
+  </dl>
+
+  <div class="crypto-coins">
+  {{range .Coins}}
+    <section class="budget-block crypto-coin" data-symbol="{{.Symbol}}" data-held-units="{{.HeldUnits}}">
+      <h2>{{.Symbol}} <span class="hint">{{.Name}}</span></h2>
+      <dl class="budget">
+        <div class="budget-row"><dt>курс</dt><dd data-field="usd">{{if .Available}}{{.USD}}{{else}}недоступен{{end}}</dd></div>
+        <div class="budget-row"><dt>1 {{.Symbol}}</dt><dd><span data-field="perCoin">{{if .Available}}{{.PerCoin}}{{else}}—{{end}}</span>💵</dd></div>
+        <div class="budget-row"><dt>у вас</dt><dd><span data-field="held">{{.Held}}</span> {{.Symbol}} ≈ <span data-field="value">{{if .Available}}{{.Value}}{{else}}—{{end}}</span>💵</dd></div>
+      </dl>
+      <div class="roulette-actions">
+        <label class="hint">купить на <input type="number" name="money" min="1" step="1" value="100" inputmode="numeric"></label>
+        <button type="button" class="btn" data-action="buy">купить</button>
+      </div>
+      <div class="roulette-actions">
+        <label class="hint">продать <input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.001"></label>
+        <button type="button" class="btn" data-action="sell">продать</button>
+        <button type="button" class="btn" data-action="sell-all">всё</button>
+      </div>
+    </section>
+  {{end}}
+  </div>
+
+  <p class="hint">1💵 = 1 цент. Курс Coinbase берётся в момент сделки, комиссия обмена — 1% в каждую сторону.</p>
+
+  <h2>последние сделки</h2>
+  <div class="table-scroll">
+  <table class="list roulette-history">
+  <thead><tr><th>время (мск)</th><th>сделка</th><th>монеты</th><th>💵</th><th>курс</th></tr></thead>
+  <tbody data-field="history">
+  {{range .Trades}}
+  <tr><td>{{.Date}}</td><td>{{.Side}} {{.Symbol}}</td><td>{{.Coins}}</td><td class="{{if .IsBuy}}casino-debit{{else}}casino-credit{{end}}">{{if .IsBuy}}−{{else}}+{{end}}{{.Money}}</td><td>{{.Price}}</td></tr>
+  {{end}}
+  </tbody>
+  </table>
+  </div>
+  <p class="hint roulette-history-empty"{{if .Trades}} hidden{{end}}>Сделок пока нет.</p>
+</div>
 {{end}}

@@ -3,6 +3,7 @@ package handlers
 import (
 	"log"
 	"net/http"
+	"strings"
 	"strconv"
 	"time"
 
@@ -217,6 +218,13 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 		return "лотерея: билет"
 	case model.CasinoKindLotteryWin:
 		return "лотерея: выигрыш"
+	}
+
+	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindCryptoBuy+":"); (ok) {
+		return "крипта: покупка " + symbol
+	}
+	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindCryptoSell+":"); (ok) {
+		return "крипта: продажа " + symbol
 	}
 
 	return kind

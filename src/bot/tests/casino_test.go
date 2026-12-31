@@ -8,6 +8,7 @@ package tests
 import (
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"strings"
 	"sync"
@@ -1035,5 +1036,190 @@ func TestLotteryBatchNeedsMoneyForEveryTicket(t *testing.T) {
 
 	if _, err := repository.BuyLotteryTickets(user.Id, shown, "batch", 100, 7); (err == nil) {
 		t.Fatal("seven tickets at once must be refused")
+	}
+}
+
+func usd(t *testing.T, text string) *big.Rat {
+	t.Helper()
+	price, err := casino.ParseUSDPrice(text)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	return price
+}
+
+func requestId(t *testing.T, name string) string {
+	return fmt.Sprintf("%s-%d", name, nextVkId.Add(1))
+}
+
+func holdingOf(t *testing.T, user model.User, symbol string) int64 {
+	t.Helper()
+	holdings, err := repository.FindCryptoHoldings(user.Id)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	return holdings[symbol]
+}
+
+func TestCryptoBuyAndSell(t *testing.T) {
+	user := fundedUser(t, 20000)
+
+	bought, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "BTC", 10000, usd(t, "49696.04"), "49696.04")
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	if (bought.Trade.Units != 199211 || bought.Units != 199211 || bought.Balance != 10000) {
+		t.Fatalf("bought = %+v", bought)
+	}
+
+	// The price went up 10%: selling it all now gains, minus the fee.
+	sold, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "BTC", 199211, usd(t, "54665.64"), "54665.64")
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	want, _ := casino.MoneyForCoins(199211, usd(t, "54665.64"))
+	if (sold.Trade.Money != want || sold.Units != 0 || sold.Balance != 10000+want) {
+		t.Fatalf("sold = %+v, want %d money", sold, want)
+	}
+	assertLedgerMatches(t, user, 10000+want)
+
+	trades, _ := repository.FindCryptoTrades(user.Id, 10)
+	if (len(trades) != 2 || trades[0].Side != repository.CryptoSell || trades[1].Price != "49696.04") {
+		t.Fatalf("trades = %+v", trades)
+	}
+}
+
+func TestCryptoRefusals(t *testing.T) {
+	user := fundedUser(t, 500)
+
+	if _, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "ETH", 501, usd(t, "1611.26"), "1611.26"); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+		t.Fatalf("buy over balance: err = %v", err)
+	}
+	if _, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "ETH", 1000, usd(t, "1611.26"), "1611.26"); (!errors.Is(err, repository.ErrInsufficientCoins)) {
+		t.Fatalf("sell without coins: err = %v", err)
+	}
+	if _, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "DOGE", 100, usd(t, "0.1"), "0.1"); (err == nil) {
+		t.Fatal("unknown coin accepted")
+	}
+	if _, err := repository.BuyCrypto(user.Id, "short", "ETH", 100, usd(t, "1611.26"), "1611.26"); (err == nil) {
+		t.Fatal("bad request id accepted")
+	}
+
+	if _, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "TON", 300, usd(t, "0.6775"), "0.6775"); (err != nil) {
+		t.Fatal(err)
+	}
+	held := holdingOf(t, user, "TON")
+	if _, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "TON", held+1, usd(t, "0.6775"), "0.6775"); (!errors.Is(err, repository.ErrInsufficientCoins)) {
+		t.Fatalf("sell more than held: err = %v", err)
+	}
+	if (holdingOf(t, user, "TON") != held) {
+		t.Fatal("a refused sale must not touch the holding")
+	}
+
+	// The database itself refuses a negative holding.
+	if err := database.GetDb().Exec("UPDATE casino_crypto_holdings SET units = -1 WHERE user_id = ? AND symbol = 'TON'", user.Id).Error; (err == nil) {
+		t.Fatal("the CHECK constraint let a holding go negative")
+	}
+	assertLedgerMatches(t, user, 200)
+}
+
+func TestCryptoRepeatedRequestTradesOnce(t *testing.T) {
+	user := fundedUser(t, 10000)
+	id := requestId(t, "double")
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := repository.BuyCrypto(user.Id, id, "ETH", 1000, usd(t, "1611.26"), "1611.26"); (err != nil) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	trades, _ := repository.FindCryptoTrades(user.Id, 10)
+	if (len(trades) != 1) {
+		t.Fatalf("%d trades for one request", len(trades))
+	}
+	if (holdingOf(t, user, "ETH") != trades[0].Units) {
+		t.Fatal("holding must equal the one trade")
+	}
+	assertLedgerMatches(t, user, 9000)
+}
+
+func TestConcurrentCryptoSalesNeverOversell(t *testing.T) {
+	user := fundedUser(t, 100000)
+	if _, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "BTC", 100000, usd(t, "50000"), "50000"); (err != nil) {
+		t.Fatal(err)
+	}
+	held := holdingOf(t, user, "BTC") // 0.00198 BTC
+	part := held / 5
+
+	var wg sync.WaitGroup
+	var sold atomic.Int32
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "BTC", part, usd(t, "50000"), "50000")
+			switch {
+			case (err == nil):
+				sold.Add(1)
+			case errors.Is(err, repository.ErrInsufficientCoins):
+			default:
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if (sold.Load() != 5) {
+		t.Fatalf("%d sales went through, want 5", sold.Load())
+	}
+	if (holdingOf(t, user, "BTC") != held-5*part) {
+		t.Fatal("holding doesn't match the sales")
+	}
+	balance, _ := repository.CasinoBalance(user.Id)
+	assertLedgerMatches(t, user, balance)
+}
+
+func TestTopCryptoHolders(t *testing.T) {
+	whale := namedFundedUser(t, "Kit", 900_000_000)
+	fish := namedFundedUser(t, "Rybka", 10_000)
+	if _, err := repository.BuyCrypto(whale.Id, requestId(t, "buy"), "TON", 800_000_000, usd(t, "0.0001"), "0.0001"); (err != nil) {
+		t.Fatal(err)
+	}
+	if _, err := repository.BuyCrypto(fish.Id, requestId(t, "buy"), "TON", 10_000, usd(t, "0.0001"), "0.0001"); (err != nil) {
+		t.Fatal(err)
+	}
+
+	rows, err := repository.FindTopCryptoHolders("TON", 100_000)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	positions := map[uint]int{}
+	for i, row := range rows {
+		if (row.Units <= 0) {
+			t.Fatalf("empty holding listed: %+v", row)
+		}
+		if (i > 0 && rows[i-1].Units < row.Units) {
+			t.Fatal("holders must be in descending order")
+		}
+		positions[row.UserId] = i
+		if (row.UserId == whale.Id && row.Username != "Kit") {
+			t.Fatalf("name = %q", row.Username)
+		}
+	}
+	if (positions[whale.Id] >= positions[fish.Id]) {
+		t.Fatal("the bigger holder must come first")
+	}
+	if others, _ := repository.FindTopCryptoHolders("ETH", 100_000); (len(others) > 0) {
+		for _, row := range others {
+			if (row.UserId == whale.Id || row.UserId == fish.Id) {
+				t.Fatal("a TON holder listed among ETH holders")
+			}
+		}
 	}
 }

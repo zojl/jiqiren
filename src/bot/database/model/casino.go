@@ -145,3 +145,38 @@ type CasinoLotteryTicket struct {
 	Payout int64 `gorm:"not null"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_lottery_tickets_user_created,priority:2"`
 }
+
+// Crypto desk ledger kinds carry the coin: "crypto_buy:BTC", "crypto_sell:TON".
+const (
+	CasinoKindCryptoBuy = "crypto_buy"
+	CasinoKindCryptoSell = "crypto_sell"
+)
+
+// CasinoCryptoHolding is how many units (10^-8 of a coin) of one coin a
+// player holds. Like the money balance, it only changes together with a
+// CasinoCryptoTrade, in one transaction, and the CHECK keeps it from ever
+// going negative.
+type CasinoCryptoHolding struct {
+	UserId uint `gorm:"primaryKey;autoIncrement:false"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	Symbol string `gorm:"primaryKey;size:8;index:idx_casino_crypto_holdings_symbol_units,priority:1"`
+	Units int64 `gorm:"not null;default:0;check:chk_casino_crypto_holdings_units_non_negative,units >= 0;index:idx_casino_crypto_holdings_symbol_units,priority:2"`
+	Updated time.Time `gorm:"autoUpdateTime"`
+}
+
+// CasinoCryptoTrade is one swap of money for coins (Side "buy") or back
+// ("sell") at Price, the USD spot price as the feed wrote it. RequestId,
+// unique per player, makes a repeated request replay the trade instead of
+// making a second one.
+type CasinoCryptoTrade struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_crypto_trades_user_created,priority:1;uniqueIndex:idx_casino_crypto_trades_request,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	RequestId string `gorm:"not null;size:64;uniqueIndex:idx_casino_crypto_trades_request,priority:2"`
+	Symbol string `gorm:"not null;size:8"`
+	Side string `gorm:"not null;size:4"`
+	Money int64 `gorm:"not null"`
+	Units int64 `gorm:"not null"`
+	Price string `gorm:"not null;size:32"`
+	Created time.Time `gorm:"autoCreateTime;index:idx_casino_crypto_trades_user_created,priority:2"`
+}

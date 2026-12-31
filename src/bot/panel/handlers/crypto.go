@@ -1,0 +1,269 @@
+package handlers
+
+import (
+	"encoding/json"
+	"errors"
+	"math/big"
+	"mime"
+	"net/http"
+	"strings"
+
+	"jiqiren/bot/casino"
+	"jiqiren/bot/database/model"
+	"jiqiren/bot/database/repository"
+	"jiqiren/bot/external/coinbase"
+	"jiqiren/bot/panel/templates"
+)
+
+const cryptoHistorySize = 20
+
+// spotPrice is the price source, swappable in tests.
+var spotPrice = coinbase.SpotPrice
+
+type cryptoCoinView struct {
+	Symbol string `json:"symbol"`
+	Name string `json:"name"`
+	Available bool `json:"available"`
+	// USD: "$49 696.04"; PerCoin: what one coin costs in money, "4 969 604".
+	USD string `json:"usd"`
+	PerCoin string `json:"perCoin"`
+	Held string `json:"held"`
+	HeldUnits int64 `json:"heldUnits"`
+	// Value: what the holding is worth at the market price, before the fee.
+	Value string `json:"value"`
+}
+
+type cryptoTradeView struct {
+	Date string `json:"date"`
+	Symbol string `json:"symbol"`
+	Side string `json:"side"`
+	IsBuy bool `json:"isBuy"`
+	Coins string `json:"coins"`
+	Money string `json:"money"`
+	Price string `json:"price"`
+}
+
+type cryptoPageData struct {
+	Tabs casinoTabsData
+	WelcomeBonus string
+	Balance string
+	BalanceRaw int64
+	Coins []cryptoCoinView
+	Trades []cryptoTradeView
+}
+
+// formatUSD: "49696.04" → "$49 696.04", digits grouped like money.
+func formatUSD(text string) string {
+	whole, fraction, _ := strings.Cut(text, ".")
+	digits := new(big.Int)
+	if _, ok := digits.SetString(whole, 10); (!ok) {
+		return "$" + text
+	}
+
+	out := "$" + groupThousands(digits.Uint64())
+	if (fraction != "") {
+		out += "." + fraction
+	}
+
+	return out
+}
+
+// moneyPerCoin: what one whole coin costs in money (cents), with two
+// decimals only when it's a small number ("67.75" for TON, "4 969 604"
+// for BTC).
+func moneyPerCoin(usd *big.Rat) string {
+	cents := new(big.Rat).Mul(usd, big.NewRat(100, 1))
+	if (cents.Cmp(big.NewRat(1000, 1)) >= 0) {
+		return groupThousands(new(big.Int).Quo(cents.Num(), cents.Denom()).Uint64())
+	}
+
+	return strings.TrimSuffix(strings.TrimRight(cents.FloatString(2), "0"), ".")
+}
+
+func buildCryptoCoinViews(holdings map[string]int64, price func(string) (coinbase.Price, error)) []cryptoCoinView {
+	views := []cryptoCoinView{}
+	for _, coin := range casino.CryptoCoins() {
+		view := cryptoCoinView{Symbol: coin.Symbol, Name: coin.Name, Held: casino.FormatCoins(holdings[coin.Symbol]), HeldUnits: holdings[coin.Symbol]}
+		if quote, err := price(coin.Symbol); (err == nil) {
+			view.Available = true
+			view.USD = formatUSD(quote.Text)
+			view.PerCoin = moneyPerCoin(quote.USD)
+			view.Value = groupThousands(uint64(casino.MarketValue(holdings[coin.Symbol], quote.USD)))
+		}
+		views = append(views, view)
+	}
+
+	return views
+}
+
+func buildCryptoTradeView(trade model.CasinoCryptoTrade) cryptoTradeView {
+	view := cryptoTradeView{
+		Date: trade.Created.In(moscow).Format("02.01.2006 15:04:05"),
+		Symbol: trade.Symbol,
+		IsBuy: trade.Side == repository.CryptoBuy,
+		Coins: casino.FormatCoins(trade.Units),
+		Money: groupThousands(uint64(trade.Money)),
+		Price: formatUSD(trade.Price),
+	}
+	view.Side = "продажа"
+	if (view.IsBuy) {
+		view.Side = "покупка"
+	}
+
+	return view
+}
+
+func CryptoPage(w http.ResponseWriter, r *http.Request) {
+	user := requireCasino(w, r)
+	if (user == nil) {
+		return
+	}
+
+	welcome := welcomeBonusNote(user)
+
+	balance, balanceErr := repository.CasinoBalance(user.Id)
+	holdings, holdingsErr := repository.FindCryptoHoldings(user.Id)
+	trades, tradesErr := repository.FindCryptoTrades(user.Id, cryptoHistorySize)
+	if (balanceErr != nil || holdingsErr != nil || tradesErr != nil) {
+		http.Error(w, "Не удалось загрузить крипту", http.StatusInternalServerError)
+		return
+	}
+
+	data := cryptoPageData{
+		Tabs: casinoTabsData{Active: "crypto"},
+		WelcomeBonus: welcome,
+		Balance: groupThousands(uint64(balance)),
+		BalanceRaw: balance,
+		Coins: buildCryptoCoinViews(holdings, spotPrice),
+	}
+	for _, trade := range trades {
+		data.Trades = append(data.Trades, buildCryptoTradeView(trade))
+	}
+
+	templates.Render(w, r, "casino_crypto", data)
+}
+
+// CryptoPrices: the coins with live prices and the viewer's holdings, as
+// JSON — the page refreshes them while open.
+func CryptoPrices(w http.ResponseWriter, r *http.Request) {
+	user := requireCasino(w, r)
+	if (user == nil) {
+		return
+	}
+
+	holdings, err := repository.FindCryptoHoldings(user.Id)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if (err != nil) {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Не удалось загрузить курсы"})
+		return
+	}
+
+	json.NewEncoder(w).Encode(map[string]interface{}{"coins": buildCryptoCoinViews(holdings, spotPrice)})
+}
+
+type cryptoTradeRequest struct {
+	RequestId string `json:"requestId"`
+	Symbol string `json:"symbol"`
+	Side string `json:"side"`
+	// Money: what to spend on a buy. Amount: how many coins to sell, as
+	// typed ("0.0005"); All: sell everything held instead.
+	Money int64 `json:"money"`
+	Amount string `json:"amount"`
+	All bool `json:"all"`
+}
+
+type cryptoTradeResponse struct {
+	Error string `json:"error,omitempty"`
+	Trade *cryptoTradeView `json:"trade,omitempty"`
+	Balance string `json:"balance,omitempty"`
+	BalanceRaw int64 `json:"balanceRaw"`
+	Held string `json:"held,omitempty"`
+	HeldUnits int64 `json:"heldUnits"`
+	Replayed bool `json:"replayed,omitempty"`
+}
+
+var cryptoErrorTexts = map[error]string{
+	repository.ErrInsufficientFunds: "Не хватает денег на балансе",
+	repository.ErrInsufficientCoins: "Не хватает монет",
+	casino.ErrTooSmallTrade: "Слишком маленькая сделка",
+	casino.ErrBadCryptoAmount: "Некорректная сумма",
+}
+
+// CryptoTrade buys or sells a coin at the price the server fetches right
+// now — never at a price the page sends. JSON only, like RouletteSpin.
+func CryptoTrade(w http.ResponseWriter, r *http.Request) {
+	user := requireCasino(w, r)
+	if (user == nil) {
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	reply := func(status int, response cryptoTradeResponse) {
+		w.WriteHeader(status)
+		json.NewEncoder(w).Encode(response)
+	}
+
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); (err != nil || mediaType != "application/json") {
+		reply(http.StatusUnsupportedMediaType, cryptoTradeResponse{Error: "ожидается JSON"})
+		return
+	}
+
+	request := cryptoTradeRequest{}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, rouletteRequestLimit))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); (err != nil || !casino.IsCryptoSymbol(request.Symbol) || (request.Side != repository.CryptoBuy && request.Side != repository.CryptoSell)) {
+		reply(http.StatusBadRequest, cryptoTradeResponse{Error: "некорректный запрос"})
+		return
+	}
+
+	quote, err := spotPrice(request.Symbol)
+	if (err != nil) {
+		reply(http.StatusServiceUnavailable, cryptoTradeResponse{Error: "Курс сейчас недоступен — попробуйте чуть позже"})
+		return
+	}
+
+	var result *repository.CryptoTradeResult
+	if (request.Side == repository.CryptoBuy) {
+		result, err = repository.BuyCrypto(user.Id, request.RequestId, request.Symbol, request.Money, quote.USD, quote.Text)
+	} else {
+		units := int64(0)
+		if (request.All) {
+			holdings, holdingsErr := repository.FindCryptoHoldings(user.Id)
+			if (holdingsErr != nil) {
+				reply(http.StatusInternalServerError, cryptoTradeResponse{Error: "Не удалось провести сделку"})
+				return
+			}
+			units = holdings[request.Symbol]
+		} else if units, err = casino.ParseCoinAmount(request.Amount); (err != nil) {
+			reply(http.StatusBadRequest, cryptoTradeResponse{Error: "Некорректное количество монет"})
+			return
+		}
+		if (units < 1) {
+			reply(http.StatusConflict, cryptoTradeResponse{Error: "Не хватает монет"})
+			return
+		}
+		result, err = repository.SellCrypto(user.Id, request.RequestId, request.Symbol, units, quote.USD, quote.Text)
+	}
+
+	if (err != nil) {
+		for known, text := range cryptoErrorTexts {
+			if (errors.Is(err, known)) {
+				reply(http.StatusConflict, cryptoTradeResponse{Error: text})
+				return
+			}
+		}
+		reply(http.StatusInternalServerError, cryptoTradeResponse{Error: "Не удалось провести сделку"})
+		return
+	}
+
+	view := buildCryptoTradeView(result.Trade)
+	reply(http.StatusOK, cryptoTradeResponse{
+		Trade: &view,
+		Balance: groupThousands(uint64(result.Balance)),
+		BalanceRaw: result.Balance,
+		Held: casino.FormatCoins(result.Units),
+		HeldUnits: result.Units,
+		Replayed: result.Replayed,
+	})
+}

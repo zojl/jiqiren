@@ -1324,3 +1324,8 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .lottery-cell.lottery-pair { animation: none; box-shadow: inset 0 0 0 2px var(--warn); }
 }
+
+/* Crypto desk */
+.crypto-coins { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 16px 0; }
+.crypto-coin input[type="number"], .crypto-coin input[type="text"] { width: 8em; }
+.crypto-coin .roulette-actions { margin-top: 8px; }

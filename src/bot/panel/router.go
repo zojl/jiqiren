@@ -87,6 +87,9 @@ func NewRouter() chi.Router {
 		r.Post("/casino/slots/spin", handlers.SlotsSpin)
 		r.Get("/casino/lottery", handlers.LotteryPage)
 		r.Post("/casino/lottery/buy", handlers.LotteryBuy)
+		r.Get("/casino/crypto", handlers.CryptoPage)
+		r.Get("/casino/crypto/prices", handlers.CryptoPrices)
+		r.Post("/casino/crypto/trade", handlers.CryptoTrade)
 		r.Get("/casino/top", handlers.CasinoTop)
 
 		r.Get("/fraction", handlers.FractionPage)

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"jiqiren/bot/casino"
 	"jiqiren/bot/database/repository"
 	"jiqiren/bot/panel/templates"
 )
@@ -40,11 +41,38 @@ type casinoTopWinRow struct {
 	IsMe bool
 }
 
+type casinoTopHolderRow struct {
+	Place int
+	Name string
+	Coins string
+	IsMe bool
+}
+
+type casinoTopHolders struct {
+	Symbol string
+	Rows []casinoTopHolderRow
+}
+
 type casinoTopData struct {
 	Tabs casinoTabsData
 	WelcomeBonus string
 	Balances []casinoTopBalanceRow
 	Wins []casinoTopWinRow
+	Holders []casinoTopHolders
+}
+
+func buildCasinoTopHolderRows(holdings []repository.CasinoTopHolding, viewerId uint) []casinoTopHolderRow {
+	rows := make([]casinoTopHolderRow, 0, len(holdings))
+	for i, holding := range holdings {
+		rows = append(rows, casinoTopHolderRow{
+			Place: i + 1,
+			Name: playerLabel(holding.CasinoTopPlayer),
+			Coins: casino.FormatCoins(holding.Units),
+			IsMe: holding.UserId == viewerId,
+		})
+	}
+
+	return rows
 }
 
 // playerLabel: "🈵Testoviy Igrok (39💎2)" — fraction icon, name and level
@@ -93,8 +121,8 @@ func buildCasinoTopWinRows(wins []repository.CasinoTopWin, viewerId uint, now ti
 	return rows
 }
 
-// CasinoTop — the leaderboards: the biggest balances and the biggest
-// single wins of the last 24 hours.
+// CasinoTop — the leaderboards: the biggest balances, the biggest single
+// wins of the last 24 hours and the biggest holders of each coin.
 func CasinoTop(w http.ResponseWriter, r *http.Request) {
 	user := requireCasino(w, r)
 	if (user == nil) {
@@ -111,10 +139,21 @@ func CasinoTop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	templates.Render(w, r, "casino_top", casinoTopData{
+	data := casinoTopData{
 		Tabs: casinoTabsData{Active: "top"},
 		WelcomeBonus: welcome,
 		Balances: buildCasinoTopBalanceRows(balances, user.Id),
 		Wins: buildCasinoTopWinRows(wins, user.Id, now),
-	})
+	}
+
+	for _, coin := range casino.CryptoCoins() {
+		holders, err := repository.FindTopCryptoHolders(coin.Symbol, casinoTopSize)
+		if (err != nil) {
+			http.Error(w, "Не удалось загрузить топ", http.StatusInternalServerError)
+			return
+		}
+		data.Holders = append(data.Holders, casinoTopHolders{Symbol: coin.Symbol, Rows: buildCasinoTopHolderRows(holders, user.Id)})
+	}
+
+	templates.Render(w, r, "casino_top", data)
 }

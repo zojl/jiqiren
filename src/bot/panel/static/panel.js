@@ -2125,3 +2125,137 @@ function casinoSha256Hex(text) {
   });
   renderControls();
 })();
+
+// Crypto desk: buy and sell at the price the server fetches at trade time;
+// the prices shown refresh every 15 seconds while the page is open.
+(function () {
+  var root = document.querySelector("[data-crypto]");
+  if (!root) {
+    return;
+  }
+
+  var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
+  var busy = false;
+
+  function requestId() {
+    return casinoRandomClientSeed();
+  }
+
+  function fieldOf(block, name) {
+    return block.querySelector('[data-field="' + name + '"]');
+  }
+
+  function showCoin(block, coin) {
+    fieldOf(block, "usd").textContent = coin.available ? coin.usd : "недоступен";
+    fieldOf(block, "perCoin").textContent = coin.available ? coin.perCoin : "—";
+    fieldOf(block, "held").textContent = coin.held;
+    fieldOf(block, "value").textContent = coin.available ? coin.value : "—";
+    block.setAttribute("data-held-units", coin.heldUnits);
+  }
+
+  function refreshPrices() {
+    fetch(root.getAttribute("data-prices-url"), { credentials: "same-origin" })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        (json.coins || []).forEach(function (coin) {
+          var block = root.querySelector('.crypto-coin[data-symbol="' + coin.symbol + '"]');
+          if (block) {
+            showCoin(block, coin);
+          }
+        });
+      })
+      .catch(function () {});
+  }
+
+  function tradeRow(trade) {
+    var row = document.createElement("tr");
+    [trade.date, trade.side + " " + trade.symbol, trade.coins].forEach(function (text) {
+      var td = document.createElement("td");
+      td.textContent = text;
+      row.appendChild(td);
+    });
+    var money = document.createElement("td");
+    money.className = trade.isBuy ? "casino-debit" : "casino-credit";
+    money.textContent = (trade.isBuy ? "−" : "+") + trade.money;
+    row.appendChild(money);
+    var price = document.createElement("td");
+    price.textContent = trade.price;
+    row.appendChild(price);
+    return row;
+  }
+
+  function trade(block, body) {
+    if (busy) {
+      return;
+    }
+    busy = true;
+    root.querySelectorAll(".crypto-coin button").forEach(function (button) { button.disabled = true; });
+    body.requestId = requestId();
+    body.symbol = block.getAttribute("data-symbol");
+
+    fetch(root.getAttribute("data-trade-url"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (json.error) {
+          throw new Error(json.error);
+        }
+        var gained = json.balanceRaw > balance;
+        balance = json.balanceRaw;
+        casinoShowBalance(root, balance, gained ? "win" : "loss");
+        fieldOf(block, "held").textContent = json.held;
+        block.setAttribute("data-held-units", json.heldUnits);
+        root.querySelector('[data-field="history"]').insertBefore(tradeRow(json.trade), root.querySelector('[data-field="history"]').firstChild);
+        root.querySelector(".roulette-history-empty").hidden = true;
+        block.querySelector('input[name="amount"]').value = "";
+        refreshPrices();
+      })
+      .catch(function (error) {
+        showErrorPopup(error && error.message ? error.message : "Не удалось провести сделку");
+      })
+      .then(function () {
+        busy = false;
+        root.querySelectorAll(".crypto-coin button").forEach(function (button) { button.disabled = false; });
+      });
+  }
+
+  root.querySelectorAll(".crypto-coin").forEach(function (block) {
+    block.querySelector('[data-action="buy"]').addEventListener("click", function () {
+      var money = parseInt(block.querySelector('input[name="money"]').value, 10);
+      if (!(money >= 1)) {
+        showErrorPopup("Сумма — целое число от 1");
+        return;
+      }
+      if (money > balance) {
+        showErrorPopup("Не хватает денег на балансе");
+        return;
+      }
+      trade(block, { side: "buy", money: money });
+    });
+    block.querySelector('[data-action="sell"]').addEventListener("click", function () {
+      var amount = block.querySelector('input[name="amount"]').value.trim();
+      if (amount === "") {
+        showErrorPopup("Укажите, сколько монет продать");
+        return;
+      }
+      trade(block, { side: "sell", amount: amount });
+    });
+    block.querySelector('[data-action="sell-all"]').addEventListener("click", function () {
+      if (!(parseInt(block.getAttribute("data-held-units"), 10) > 0)) {
+        showErrorPopup("Продавать нечего");
+        return;
+      }
+      trade(block, { side: "sell", all: true });
+    });
+  });
+
+  setInterval(function () {
+    if (!document.hidden) {
+      refreshPrices();
+    }
+  }, 15000);
+})();
