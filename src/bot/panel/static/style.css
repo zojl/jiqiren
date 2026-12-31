@@ -1176,16 +1176,39 @@ table.roulette-history td:nth-child(2) { white-space: normal; }
 .slots-window {
   --slot-cell: 64px;
   display: grid;
-  grid-template-columns: repeat(3, var(--slot-cell));
-  gap: 6px;
+  grid-template-columns: repeat(3, calc(var(--slot-cell) + 12px));
+  gap: 8px;
   width: max-content;
   max-width: 100%;
-  padding: 6px;
+  padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--surface);
 }
-.slots-reel { height: calc(var(--slot-cell) * 3); overflow: hidden; }
+/* Each reel is its own vertical band, shaded at the sides like a drum,
+   with the symbols fading into darkness above and below the window. */
+.slots-reel {
+  position: relative;
+  height: calc(var(--slot-cell) * 3);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.28), transparent 28%, transparent 72%, rgba(0, 0, 0, 0.28)),
+    var(--bg);
+}
+.slots-reel::before,
+.slots-reel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(var(--slot-cell) * 0.85);
+  pointer-events: none;
+  z-index: 1;
+}
+.slots-reel::before { top: 0; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6), transparent); }
+.slots-reel::after { bottom: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent); }
 .slots-strip {
   transition-property: transform;
   transition-timing-function: cubic-bezier(0.2, 0.7, 0.25, 1);
@@ -1197,9 +1220,11 @@ table.roulette-history td:nth-child(2) { white-space: normal; }
   align-items: center;
   justify-content: center;
   font-size: calc(var(--slot-cell) * 0.6);
-  border-radius: 4px;
 }
-.slots-cell.slots-hit { background: var(--accent); }
+.slots-cell.slots-hit {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
 .slots-result { min-height: 1.6em; margin-top: 8px; font-size: 1.3em; }
 .slots-mini { line-height: 1.15; }
 table.roulette-history td.slots-mini { white-space: nowrap; }
