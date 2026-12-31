@@ -1,0 +1,42 @@
+{{define "casino_tabs"}}
+<nav class="profile-tabs">
+  <a href="/panel/casino"{{if eq .Active "profile"}} class="active"{{end}}>профиль</a>
+</nav>
+{{end}}
+
+{{define "casino_profile"}}
+{{template "casino_tabs" .Tabs}}
+
+<dl class="budget casino-balance">
+  <div class="budget-row"><dt>баланс</dt><dd>{{.Balance}}💵</dd></div>
+</dl>
+
+<p class="hint">Баланс пополняется за последнюю битву, когда вы пересылаете боту отчёт: доход + перехваченная транзакция − потери (пробитая защита и неудачная атака), но не меньше нуля. Если профиля до битвы нет — зачисляется половина; перешлите профиль, сданный до битвы, или верните скрытый, и остальное доначислится. Отчёты о более ранних битвах на баланс не влияют.</p>
+
+<h2>история</h2>
+{{if .Rows}}
+<div class="table-scroll">
+<table class="list casino-ledger">
+<tr><th>дата (мск)</th><th>операция</th><th>сумма</th><th>баланс</th></tr>
+{{range .Rows}}
+<tr>
+  <td>{{.Date}}</td>
+  <td>{{.Operation}}</td>
+  <td class="{{if .IsCredit}}casino-credit{{else}}casino-debit{{end}}">{{.Amount}}</td>
+  <td>{{.BalanceAfter}}</td>
+</tr>
+{{end}}
+</table>
+</div>
+
+{{if gt .TotalPages 1}}
+<div class="pager">
+  {{if .NewerHref}}<a class="btn" href="{{.NewerHref}}">← новее</a>{{end}}
+  <span class="hint">стр. {{.Page}} из {{.TotalPages}} · всего {{.Total}}</span>
+  {{if .OlderHref}}<a class="btn" href="{{.OlderHref}}">старее →</a>{{end}}
+</div>
+{{end}}
+{{else}}
+<p class="hint">Операций пока нет.</p>
+{{end}}
+{{end}}

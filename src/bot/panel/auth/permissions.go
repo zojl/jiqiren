@@ -61,6 +61,13 @@ func (p *Permissions) CanViewOwnProfile() bool {
 	return p.hasProfile
 }
 
+// CanUseCasino gates the "Казино" section — like "Мой профиль", open to
+// anyone who has ever sent a profile, regardless of role. It only ever
+// shows and spends the viewer's own balance.
+func (p *Permissions) CanUseCasino() bool {
+	return p.hasProfile
+}
+
 // CanHideProfile gates hiding/restoring a profile ("не мой профиль") — only
 // ever the sender's own, regardless of role; managers can't do it for
 // their players.

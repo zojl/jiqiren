@@ -26,6 +26,8 @@ func GetAllModels() []interface{} {
 		InventoryDraftMessage{},
 		InventoryItem{},
 		InventoryAnalysis{},
+		CasinoAccount{},
+		CasinoLedgerEntry{},
 	}
 }
 

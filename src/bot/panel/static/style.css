@@ -316,6 +316,12 @@ tr.profile-hidden td:not(:last-child) { opacity: 0.45; text-decoration: line-thr
 
 .exp-chart-block { margin-top: 24px; }
 
+.casino-balance dd { font-size: 1.4em; color: var(--accent); }
+table.casino-ledger td { white-space: nowrap; }
+table.casino-ledger td:nth-child(2) { white-space: normal; }
+td.casino-credit { color: var(--success); }
+td.casino-debit { color: var(--danger); }
+
 table.inventory td, table.inventory-build td { white-space: nowrap; }
 table.inventory td:first-child, table.inventory-build td:nth-child(2) { white-space: normal; }
 tr.inventory-unwearable td { opacity: 0.55; }

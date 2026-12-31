@@ -140,15 +140,20 @@ func TestOwnProfilePermissions(t *testing.T) {
 	checkMatrix(t, "CanHideProfile(own)", func(p *Permissions) bool { return p.CanHideProfile(100) }, everyone...)
 	checkMatrix(t, "CanHideProfile(someone else's)", func(p *Permissions) bool { return p.CanHideProfile(101) })
 
+	checkMatrix(t, "CanUseCasino", (*Permissions).CanUseCasino, everyone...)
+
 	noProfile := NewPermissions(&Viewer{User: &model.User{Id: 100}})
 	if (noProfile.CanViewOwnProfile()) {
 		t.Fatal("without any profile there's no «Мой профиль»")
+	}
+	if (noProfile.CanUseCasino()) {
+		t.Fatal("without any profile there's no casino")
 	}
 }
 
 func TestNoViewer(t *testing.T) {
 	permissions := NewPermissions(nil)
-	if (permissions.CanHideProfile(0) || permissions.CanViewOwnProfile() || permissions.CanViewDashboard()) {
+	if (permissions.CanHideProfile(0) || permissions.CanViewOwnProfile() || permissions.CanUseCasino() || permissions.CanViewDashboard()) {
 		t.Fatal("no viewer — nothing is granted")
 	}
 

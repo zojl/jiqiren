@@ -1,12 +1,14 @@
 package messageHandler
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"jiqiren/bot/database/repository"
 	"jiqiren/bot/inventory"
 	"jiqiren/bot/messageHandler/plain"
 	"jiqiren/bot/messageHandler/reply"
@@ -141,19 +143,17 @@ func handleHwForward(message object.MessagesMessage, parentMessage *object.Messa
 			return
 		}
 
-		if (!reportResult.IsParticipated) {
-			replyParams.Reply("Отчёт принят. Участие в битвах важно для фракции, не пропускайте битвы!")
-			return
-		}
-
-		if (!reportResult.IsProfileFound) {
-			replyParams.Reply("Отчёт принят, но не найден профиль за период между этой битвой и прошлой. Не забывайте сдавать профиль.")
-			return
-		}
-
 		message := "Отчёт принят. Спасибо за участие в битве!"
-		if (reportResult.ContestResult != nil) {
+		if (!reportResult.IsParticipated) {
+			message = "Отчёт принят. Участие в битвах важно для фракции, не пропускайте битвы!"
+		} else if (!reportResult.IsProfileFound) {
+			message = "Отчёт принят, но не найден профиль за период между этой битвой и прошлой. Не забывайте сдавать профиль."
+		} else if (reportResult.ContestResult != nil) {
 			message = message + "\n" + reportResult.ContestResult.Message
+		}
+
+		if (reportResult.CasinoCredit != nil) {
+			message = message + "\n" + casinoCreditNote(reportResult.CasinoCredit)
 		}
 		replyParams.Reply(message)
 
@@ -175,6 +175,14 @@ func handleHwForward(message object.MessagesMessage, parentMessage *object.Messa
 	}
 
 	log.Println("bad message " + message.Text)
+}
+
+func casinoCreditNote(credit *repository.CasinoBattleCredit) string {
+	if (credit.HasProfile) {
+		return fmt.Sprintf("🎰 На баланс казино зачислено %d💵.", credit.Amount)
+	}
+
+	return fmt.Sprintf("🎰 На баланс казино зачислено %d💵 — половина, потому что нет профиля перед битвой. Перешлите профиль, сданный до битвы, и остальное доначислится.", credit.Amount)
 }
 
 func isProfileMessage(messageText string) bool {

@@ -3,6 +3,7 @@ package plain
 
 import (
 	"fmt"
+	"log"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -44,25 +45,28 @@ func HandleReport(messageText string, senderId int, messageTime time.Time) *Repo
 	}
 
 	date := parseDate(parsedReport.Date)
-
-	reportsCount := repository.CountReportsByUserAndDate(senderId, date)
-	if (reportsCount > 0) {
-		response.IsFirst = false
-		response.IsStored = false
-		return &response
-	}
-
-	response.IsFirst = true
-
 	target := getReportTarget(parsedReport)
 	if (len(parsedReport.BattleResult) > 0) {
 		response.IsParticipated = true
 	}
 
-	response.IsStored = storeReport(parsedReport, user, date, target, messageTime)
-	if (!response.IsStored) {
+	report := buildReport(parsedReport, user, date, target, messageTime)
+	stored, casinoCredit, storeErr := repository.StoreReport(report, time.Now())
+	if (storeErr != nil) {
+		log.Printf("store report from %d: %v", senderId, storeErr)
+		response.IsFirst = true
+		response.IsStored = false
 		return &response
 	}
+
+	// StoreReport refuses a second report for the same date (under the
+	// user's lock, so even two copies forwarded at once store once).
+	response.IsFirst = stored
+	response.IsStored = stored
+	if (!stored) {
+		return &response
+	}
+	response.CasinoCredit = casinoCredit
 
 	lastProfile, profileErr := repository.FindLastProfileByVkIdForBattleDate(uint(senderId), date)
 	if (profileErr != nil) {
@@ -105,11 +109,13 @@ func parseReport(messageText string) *ReportParseResult {
 	return &parsedReport
 }
 
-func storeReport(parsedReport *ReportParseResult, user *model.User, date *time.Time, target *model.Fraction, messageTime time.Time) bool {
+func buildReport(parsedReport *ReportParseResult, user *model.User, date *time.Time, target *model.Fraction, messageTime time.Time) *model.Report {
 	var val uint64
 	report := model.Report{}
-	report.Target = target
-	report.User = user
+	report.UserId = user.Id
+	if (target != nil) {
+		report.TargetId = &target.Id
+	}
 	report.BattleDate = date
 	report.MessageDate = messageTime
 
@@ -140,10 +146,7 @@ func storeReport(parsedReport *ReportParseResult, user *model.User, date *time.T
 	report.AttackLostMoney = uint(val)
 	report.RewardVkc, _ = strconv.ParseFloat(parsedReport.RewardVkc, 64)
 
-	db := database.GetDb()
-	db.Create(&report)
-
-	return report.Id != 0
+	return &report
 }
 
 func parseDate(date string) *time.Time {
@@ -204,6 +207,9 @@ type ReportResponse struct {
 	IsUserExist bool
 	IsProfileFound bool
 	ContestResult *ContestReport
+	// CasinoCredit is what the report put on the casino balance; nil when
+	// nothing (not the last battle, or nothing earned).
+	CasinoCredit *repository.CasinoBattleCredit
 }
 
 func applyContest(parsedReport *ReportParseResult, lastProfile *model.Profile, senderId int, date *time.Time) *ContestReport {
