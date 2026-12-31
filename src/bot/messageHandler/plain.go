@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"jiqiren/bot/battletime"
 	"jiqiren/bot/database/repository"
 	"jiqiren/bot/inventory"
 	"jiqiren/bot/messageHandler/plain"
@@ -155,6 +156,9 @@ func handleHwForward(message object.MessagesMessage, parentMessage *object.Messa
 		if (reportResult.CasinoCredit != nil) {
 			message = message + "\n" + casinoCreditNote(reportResult.CasinoCredit)
 		}
+		if (reportResult.SleepAt != nil) {
+			message = message + "\n" + sleepReminderNote(*reportResult.SleepAt)
+		}
 		replyParams.Reply(message)
 
 		return
@@ -183,6 +187,11 @@ func casinoCreditNote(credit *repository.CasinoBattleCredit) string {
 	}
 
 	return fmt.Sprintf("🎰 На баланс казино зачислено %d💵 — половина, потому что нет профиля перед битвой. Перешлите профиль, сданный до битвы, и остальное доначислится.", credit.Amount)
+}
+
+func sleepReminderNote(sleepAt time.Time) string {
+	return "😴 Не забудьте отправить персонажа спать: по последнему профилю он упадёт спать " +
+		sleepAt.In(battletime.Moscow).Format("02.01 в 15:04") + " мск и проспит следующую битву."
 }
 
 func isProfileMessage(messageText string) bool {

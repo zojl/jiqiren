@@ -70,3 +70,24 @@ func TestBattleAnchors(t *testing.T) {
 		t.Fatalf("anchors: %v / %v", PreBattleAnchor(day), PostBattleAnchor(day))
 	}
 }
+
+func TestSleepsThroughNextBattle(t *testing.T) {
+	now := msk(2026, 12, 31, 18, 5) // next battle: 01.01 18:00
+	cases := []struct {
+		sleepAt time.Time
+		want bool
+	}{
+		{msk(2027, 1, 1, 5, 59), false}, // wakes up before the battle
+		{msk(2027, 1, 1, 6, 0), true}, // exactly 12 h before
+		{msk(2027, 1, 1, 12, 0), true},
+		{msk(2027, 1, 1, 18, 0), true}, // right at the battle
+		{msk(2027, 1, 1, 18, 1), false}, // after it
+		{msk(2026, 12, 31, 12, 0), false}, // already in the past
+	}
+
+	for _, c := range cases {
+		if got := SleepsThroughNextBattle(c.sleepAt, now); (got != c.want) {
+			t.Errorf("SleepsThroughNextBattle(%v) = %v, want %v", c.sleepAt, got, c.want)
+		}
+	}
+}

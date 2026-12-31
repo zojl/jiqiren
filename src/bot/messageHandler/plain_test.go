@@ -2,6 +2,7 @@ package messageHandler
 
 import (
 	"testing"
+	"time"
 
 	"jiqiren/bot/inventory"
 )
@@ -57,5 +58,13 @@ func TestMessageKindDetectors(t *testing.T) {
 
 	if (isInventoryCommand("profile") || isInventoryCommand("")) {
 		t.Fatal("not inventory commands")
+	}
+}
+
+func TestSleepReminderNote(t *testing.T) {
+	sleepAt := time.Date(2027, 1, 1, 9, 30, 0, 0, time.UTC) // 12:30 MSK
+	want := "😴 Не забудьте отправить персонажа спать: по последнему профилю он упадёт спать 01.01 в 12:30 мск и проспит следующую битву."
+	if got := sleepReminderNote(sleepAt); (got != want) {
+		t.Fatalf("got %q", got)
 	}
 }

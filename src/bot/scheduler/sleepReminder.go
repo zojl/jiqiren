@@ -9,16 +9,11 @@ import (
 	"jiqiren/bot/database/model"
 )
 
-const preBattleWindow = 12 * time.Hour
-
 func generateSleepReminderText(squad *model.Team, now time.Time) string {
 	profiles, vkIdByUserId, err := activeSquadProfiles(squad, now)
 	if (err != nil) {
 		return ""
 	}
-
-	nextBattle := battletime.Next(now)
-	windowStart := nextBattle.Add(-preBattleWindow)
 
 	lines := make([]string, 0, len(profiles))
 	for _, profile := range profiles {
@@ -30,7 +25,7 @@ func generateSleepReminderText(squad *model.Team, now time.Time) string {
 		}
 
 		sleepAt := *profile.SleepAt
-		if (sleepAt.Before(windowStart) || sleepAt.After(nextBattle)) {
+		if (!battletime.SleepsThroughNextBattle(sleepAt, now)) {
 			continue
 		}
 

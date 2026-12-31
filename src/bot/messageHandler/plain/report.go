@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"jiqiren/bot/battletime"
 	"jiqiren/bot/database"
 	"jiqiren/bot/database/model"
 	"jiqiren/bot/database/repository"
@@ -67,6 +68,7 @@ func HandleReport(messageText string, senderId int, messageTime time.Time) *Repo
 		return &response
 	}
 	response.CasinoCredit = casinoCredit
+	response.SleepAt = sleepThroughNextBattle(uint(senderId), time.Now())
 
 	lastProfile, profileErr := repository.FindLastProfileByVkIdForBattleDate(uint(senderId), date)
 	if (profileErr != nil) {
@@ -210,6 +212,22 @@ type ReportResponse struct {
 	// CasinoCredit is what the report put on the casino balance; nil when
 	// nothing (not the last battle, or nothing earned).
 	CasinoCredit *repository.CasinoBattleCredit
+	// SleepAt, when set, is when the character falls asleep per the
+	// latest profile — and that's late enough to sleep through the next
+	// battle, unless they're sent to sleep after this one.
+	SleepAt *time.Time
+}
+
+// sleepThroughNextBattle looks at the player's latest profile: if its
+// sleep countdown runs out within the window before the next battle,
+// returns that moment (nil otherwise, or without a profile).
+func sleepThroughNextBattle(vkId uint, now time.Time) *time.Time {
+	profile, err := repository.FindLastProfileByVkId(vkId)
+	if (err != nil || profile.SleepAt == nil || !battletime.SleepsThroughNextBattle(*profile.SleepAt, now)) {
+		return nil
+	}
+
+	return profile.SleepAt
 }
 
 func applyContest(parsedReport *ReportParseResult, lastProfile *model.Profile, senderId int, date *time.Time) *ContestReport {
