@@ -316,6 +316,13 @@ tr.profile-hidden td:not(:last-child) { opacity: 0.45; text-decoration: line-thr
 
 .exp-chart-block { margin-top: 24px; }
 
+.casino-welcome {
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+}
 .casino-balance dd { font-size: 1.4em; color: var(--accent); }
 table.casino-ledger td { white-space: nowrap; }
 table.casino-ledger td:nth-child(2) { white-space: normal; }
@@ -1072,3 +1079,94 @@ html[data-scheme="oldglory"][data-mode="night"] {
   }
 }
 
+
+/* Roulette. Pocket colors are the table's own, not the theme's: red,
+   black and green mean something here. */
+.roulette {
+  --roulette-red: #c62828;
+  --roulette-black: #1c1c1c;
+  --roulette-green: #1b7a3d;
+  --roulette-pocket-fg: #ffffff;
+}
+.roulette-table { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin: 16px 0; }
+.roulette-wheel-block { flex: 0 1 300px; max-width: 100%; text-align: center; }
+.roulette-wheel { width: 100%; max-width: 300px; height: auto; display: block; margin: 0 auto; }
+.roulette-wheel-rotor {
+  transform-origin: 150px 150px;
+  transform-box: view-box;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.15, 0.6, 0.15, 1);
+}
+.roulette-pocket { stroke: var(--border); stroke-width: 1; }
+.roulette-pocket.roulette-red { fill: var(--roulette-red); }
+.roulette-pocket.roulette-black { fill: var(--roulette-black); }
+.roulette-pocket.roulette-green { fill: var(--roulette-green); }
+.roulette-pocket-label { fill: var(--roulette-pocket-fg); font-size: 11px; text-anchor: middle; dominant-baseline: central; }
+.roulette-hub { fill: var(--surface); stroke: var(--border); stroke-width: 2; }
+.roulette-pointer { fill: var(--accent); }
+.roulette-result { min-height: 2em; margin-top: 8px; font-size: 1.3em; }
+
+.roulette-controls { flex: 1 1 340px; min-width: 0; }
+.roulette-board { display: flex; gap: 4px; }
+.roulette-numbers { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.roulette-colors { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
+.roulette-cell {
+  position: relative;
+  min-height: 40px;
+  padding: 4px 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  color: var(--roulette-pocket-fg);
+  font: inherit;
+  cursor: pointer;
+}
+.roulette-cell.roulette-red { background: var(--roulette-red); }
+.roulette-cell.roulette-black { background: var(--roulette-black); border-color: var(--border); }
+.roulette-cell.roulette-green { background: var(--roulette-green); }
+.roulette-zero { flex: 0 0 36px; }
+.roulette-cell.has-bet { border-color: var(--accent); }
+.roulette-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.roulette-chip {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 0.65em;
+  line-height: 1.4;
+}
+.roulette-chip:empty { display: none; }
+.roulette-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.roulette-actions input[type="number"] { width: 7em; }
+
+.roulette-number {
+  display: inline-block;
+  min-width: 1.8em;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--roulette-pocket-fg);
+  text-align: center;
+}
+.roulette-number.roulette-red { background: var(--roulette-red); }
+.roulette-number.roulette-black { background: var(--roulette-black); }
+.roulette-number.roulette-green { background: var(--roulette-green); }
+
+.roulette-fairness { margin: 16px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; }
+.roulette-fairness summary { cursor: pointer; color: var(--dim); }
+.roulette-fairness input[type="text"] { width: 100%; max-width: 40em; font-family: monospace; }
+.roulette-hash { word-break: break-all; }
+.roulette-verifier { display: grid; gap: 8px; }
+.roulette-verifier label { display: grid; gap: 2px; }
+.roulette-verifier input[type="number"] { width: 6em; }
+.roulette-code { overflow-x: auto; padding: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 0.85em; }
+table.roulette-history td { white-space: nowrap; }
+table.roulette-history td:nth-child(2) { white-space: normal; }
+
+@media (max-width: 600px) {
+  .roulette-board, .roulette-numbers, .roulette-colors { gap: 2px; }
+  .roulette-cell { min-height: 34px; font-size: 0.75em; border-width: 1px; }
+  .roulette-zero { flex-basis: 26px; }
+  .roulette-chip { font-size: 0.8em; }
+}

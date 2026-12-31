@@ -63,3 +63,11 @@ func BattleKey(userId uint, battleDate time.Time) string {
 func BattleTopUpKey(userId uint, battleDate time.Time) string {
 	return fmt.Sprintf("battle_top_up:%d:%s", userId, battleDate.Format("2006-01-02"))
 }
+
+// WelcomeBonus is credited once to every player, the first time they open
+// the casino.
+const WelcomeBonus = int64(1000)
+
+func WelcomeBonusKey(userId uint) string {
+	return fmt.Sprintf("welcome:%d", userId)
+}

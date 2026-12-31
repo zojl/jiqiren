@@ -1,17 +1,21 @@
+{{define "casino_welcome"}}{{if .}}<div class="casino-welcome">{{.}}</div>{{end}}{{end}}
+
 {{define "casino_tabs"}}
 <nav class="profile-tabs">
   <a href="/panel/casino"{{if eq .Active "profile"}} class="active"{{end}}>профиль</a>
+  <a href="/panel/casino/roulette"{{if eq .Active "roulette"}} class="active"{{end}}>рулетка</a>
 </nav>
 {{end}}
 
 {{define "casino_profile"}}
 {{template "casino_tabs" .Tabs}}
+{{template "casino_welcome" .WelcomeBonus}}
 
 <dl class="budget casino-balance">
   <div class="budget-row"><dt>баланс</dt><dd>{{.Balance}}💵</dd></div>
 </dl>
 
-<p class="hint">Баланс пополняется за последнюю битву, когда вы пересылаете боту отчёт: доход + перехваченная транзакция − потери (пробитая защита и неудачная атака), но не меньше нуля. Если профиля до битвы нет — зачисляется половина; перешлите профиль, сданный до битвы, или верните скрытый, и остальное доначислится. Отчёты о более ранних битвах на баланс не влияют.</p>
+<p class="hint">При первом посещении казино каждый получает приветственный бонус. Дальше баланс пополняется за последнюю битву, когда вы пересылаете боту отчёт: доход + перехваченная транзакция − потери (пробитая защита и неудачная атака), но не меньше нуля. Если профиля до битвы нет — зачисляется половина; перешлите профиль, сданный до битвы, или верните скрытый, и остальное доначислится. Отчёты о более ранних битвах на баланс не влияют.</p>
 
 <h2>история</h2>
 {{if .Rows}}
@@ -39,4 +43,105 @@
 {{else}}
 <p class="hint">Операций пока нет.</p>
 {{end}}
+{{end}}
+
+{{define "casino_roulette_spin_row"}}
+<tr data-spin-id="{{.Id}}" data-server-seed="{{.ServerSeed}}" data-server-seed-hash="{{.ServerSeedHash}}" data-client-seed="{{.ClientSeed}}" data-number="{{.Number}}">
+  <td>{{.Date}}</td>
+  <td>{{.Bets}}</td>
+  <td><span class="roulette-number roulette-{{.Color}}">{{.Number}}</span></td>
+  <td>{{.Stake}}</td>
+  <td>{{.Payout}}</td>
+  <td class="{{if .IsWin}}casino-credit{{else}}casino-debit{{end}}">{{.Net}}</td>
+  <td><button type="button" class="link roulette-verify-spin" title="проверить честность спина">проверить</button></td>
+</tr>
+{{end}}
+
+{{define "casino_roulette"}}
+{{template "casino_tabs" .Tabs}}
+{{template "casino_welcome" .WelcomeBonus}}
+
+<div class="roulette" data-roulette data-spin-url="/panel/casino/roulette/spin" data-seed-hash="{{.SeedHash}}" data-balance="{{.BalanceRaw}}">
+  <dl class="budget casino-balance">
+    <div class="budget-row"><dt>баланс</dt><dd><span data-field="balance">{{.Balance}}</span>💵</dd></div>
+  </dl>
+
+  <div class="roulette-table">
+    <div class="roulette-wheel-block">
+      <svg class="roulette-wheel" viewBox="0 0 300 300" role="img" aria-label="колесо рулетки">
+        <g class="roulette-wheel-rotor"></g>
+        <polygon class="roulette-pointer" points="150,22 141,4 159,4"></polygon>
+      </svg>
+      <div class="roulette-result" data-field="result" aria-live="polite"></div>
+    </div>
+
+    <div class="roulette-controls">
+      <div class="roulette-board">
+        <button type="button" class="roulette-cell roulette-green roulette-zero" data-bet-kind="number" data-bet-number="0">0<span class="roulette-chip"></span></button>
+        <div class="roulette-numbers">
+          {{range .Board}}{{range .}}<button type="button" class="roulette-cell roulette-{{.Color}}" data-bet-kind="number" data-bet-number="{{.Number}}">{{.Number}}<span class="roulette-chip"></span></button>{{end}}{{end}}
+        </div>
+      </div>
+      <div class="roulette-colors">
+        <button type="button" class="roulette-cell roulette-red" data-bet-kind="red">красное<span class="roulette-chip"></span></button>
+        <button type="button" class="roulette-cell roulette-black" data-bet-kind="black">чёрное<span class="roulette-chip"></span></button>
+      </div>
+      <p class="hint">Число платит 35:1, цвет — 1:1; на зеро ставки на цвет проигрывают. Нажимайте на поля, чтобы поставить фишку.</p>
+
+      <div class="roulette-actions">
+        <label class="hint">фишка <input type="number" name="chip" min="1" step="1" value="10" inputmode="numeric"></label>
+        <span class="hint">ставка: <span data-field="stake">0</span>💵</span>
+        <button type="button" class="btn" data-action="clear">очистить</button>
+        <button type="button" class="btn roulette-spin" data-action="spin" disabled>крутить</button>
+      </div>
+    </div>
+  </div>
+
+  <details class="roulette-fairness">
+    <summary>🔐 честность спинов</summary>
+    <p class="hint">Результат каждого спина заранее зафиксирован и проверяем. До ставки вы видите хеш секретного серверного сида — после спина сам сид раскрывается. Выпавшее число — <code>HMAC-SHA256(ключ = серверный сид, сообщение = ваш client seed)</code>: первые 4 байта (big-endian) меньше 4294967289, взятые по модулю 37; если не подошли — следующие 4 байта. Серверный сид известен до ставки только как хеш, а client seed вы выбираете сами, поэтому ни казино, ни вы не можете подогнать результат.</p>
+
+    <dl class="budget">
+      <div class="budget-row"><dt>хеш сида следующего спина</dt><dd><code class="roulette-hash" data-field="seedHash">{{.SeedHash}}</code></dd></div>
+    </dl>
+    <p>
+      <label class="hint">ваш client seed <input type="text" name="clientSeed" maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <button type="button" class="btn" data-action="new-client-seed">случайный</button>
+    </p>
+
+    <h3>проверить спин</h3>
+    <div class="roulette-verifier">
+      <label class="hint">серверный сид <input type="text" name="verifyServerSeed" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">хеш, показанный до ставки <input type="text" name="verifyServerSeedHash" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">client seed <input type="text" name="verifyClientSeed" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">выпало <input type="number" name="verifyNumber" min="0" max="36"></label>
+      <button type="button" class="btn" data-action="verify">проверить</button>
+      <div class="roulette-verify-result" data-field="verifyResult" aria-live="polite"></div>
+    </div>
+    <p class="hint">Проверка идёт прямо в браузере, без сервера. То же самое на Python:</p>
+<pre class="roulette-code">import hmac, hashlib
+def spin(server_seed, client_seed):
+    r = 0
+    while True:
+        msg = client_seed if r == 0 else f"{client_seed}:{r}"
+        d = hmac.new(server_seed.encode(), msg.encode(), hashlib.sha256).digest()
+        for i in range(0, 32, 4):
+            v = int.from_bytes(d[i:i+4], "big")
+            if v &lt; 4294967289:
+                return v % 37
+        r += 1
+# хеш: hashlib.sha256(server_seed.encode()).hexdigest()</pre>
+  </details>
+
+  <h2>последние спины</h2>
+  <div class="table-scroll">
+  <table class="list roulette-history">
+  <thead><tr><th>время (мск)</th><th>ставки</th><th>выпало</th><th>ставка</th><th>выплата</th><th>итог</th><th></th></tr></thead>
+  <tbody data-field="history">
+  {{range .Spins}}{{template "casino_roulette_spin_row" .}}{{end}}
+  </tbody>
+  </table>
+  </div>
+  <p class="hint roulette-history-empty"{{if .Spins}} hidden{{end}}>Спинов пока не было.</p>
+</div>
 {{end}}

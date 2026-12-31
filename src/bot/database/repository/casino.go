@@ -77,45 +77,81 @@ func CasinoDebit(userId uint, amount int64, kind string, refId *uint, key string
 	var balance int64
 
 	err := db.Transaction(func(tx *gorm.DB) error {
-		if exists, err := hasLedgerKey(tx, key); (err != nil) {
-			return err
-		} else if (exists) {
-			return ErrDuplicateOperation
-		}
-
-		balances := []int64{}
-		err := tx.Raw(`UPDATE casino_accounts SET balance = balance - ?, updated = now()
-			WHERE user_id = ? AND balance >= ?
-			RETURNING balance`, amount, userId, amount).Scan(&balances).Error
-		if (err != nil) {
-			return err
-		}
-		if (len(balances) == 0) {
-			return ErrInsufficientFunds
-		}
-		balance = balances[0]
-
-		entry := model.CasinoLedgerEntry{
-			UserId: userId,
-			Amount: -amount,
-			BalanceAfter: balance,
-			Kind: kind,
-			RefId: refId,
-			IdempotencyKey: key,
-		}
-		if err := tx.Create(&entry).Error; (err != nil) {
-			// Lost a race on the same key: the unique index refused the
-			// second entry, and the rollback restores the balance.
-			if (isUniqueViolation(err)) {
-				return ErrDuplicateOperation
-			}
-			return err
-		}
-
-		return nil
+		var err error
+		balance, err = casinoDebit(tx, userId, amount, kind, refId, key)
+		return err
 	})
 
 	return balance, err
+}
+
+// casinoDebit is CasinoDebit inside the caller's transaction. On any
+// error the caller must roll back — that's what restores the balance
+// when the ledger entry loses a race on its key.
+func casinoDebit(tx *gorm.DB, userId uint, amount int64, kind string, refId *uint, key string) (int64, error) {
+	if exists, err := hasLedgerKey(tx, key); (err != nil) {
+		return 0, err
+	} else if (exists) {
+		return 0, ErrDuplicateOperation
+	}
+
+	balances := []int64{}
+	err := tx.Raw(`UPDATE casino_accounts SET balance = balance - ?, updated = now()
+		WHERE user_id = ? AND balance >= ?
+		RETURNING balance`, amount, userId, amount).Scan(&balances).Error
+	if (err != nil) {
+		return 0, err
+	}
+	if (len(balances) == 0) {
+		return 0, ErrInsufficientFunds
+	}
+
+	entry := model.CasinoLedgerEntry{
+		UserId: userId,
+		Amount: -amount,
+		BalanceAfter: balances[0],
+		Kind: kind,
+		RefId: refId,
+		IdempotencyKey: key,
+	}
+	if err := tx.Create(&entry).Error; (err != nil) {
+		if (isUniqueViolation(err)) {
+			return 0, ErrDuplicateOperation
+		}
+		return 0, err
+	}
+
+	return balances[0], nil
+}
+
+// GrantCasinoWelcomeBonus credits casino.WelcomeBonus unless the user has
+// already had it, and reports whether it was credited now. Called on
+// every casino page view: the unlocked key check keeps the usual case to
+// one cheap read, the locked one inside the transaction makes two tabs
+// opened at once still pay once.
+func GrantCasinoWelcomeBonus(userId uint) (bool, error) {
+	db := database.GetDb()
+	key := casino.WelcomeBonusKey(userId)
+
+	if exists, err := hasLedgerKey(db, key); (err != nil || exists) {
+		return false, err
+	}
+
+	granted := false
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userId); (err != nil) {
+			return err
+		}
+
+		var err error
+		granted, err = casinoCredit(tx, userId, casino.WelcomeBonus, model.CasinoKindWelcomeBonus, nil, key)
+		return err
+	})
+	if (err != nil) {
+		return false, err
+	}
+
+	return granted, nil
 }
 
 // CasinoBalance is the user's current balance; 0 without an account yet.

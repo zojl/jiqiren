@@ -22,6 +22,7 @@ const (
 	// CasinoKindBattleTopUp — the rest of a battle reward, credited when
 	// the pre-battle profile arrived after the report did.
 	CasinoKindBattleTopUp = "battle_top_up"
+	CasinoKindWelcomeBonus = "welcome_bonus"
 )
 
 // CasinoLedgerEntry is one movement of casino money, append-only: never
@@ -41,4 +42,41 @@ type CasinoLedgerEntry struct {
 	RefId *uint `gorm:"null"`
 	IdempotencyKey string `gorm:"not null;size:128;uniqueIndex"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_ledger_user_created,priority:2"`
+}
+
+const (
+	CasinoKindRouletteBet = "roulette_bet"
+	CasinoKindRouletteWin = "roulette_win"
+)
+
+// CasinoRouletteSeed is the player's pending server seed — the one their
+// next spin will use. Only its hash is ever shown before that spin; the
+// spin reveals it and replaces it with a fresh one, in one transaction.
+// It is replaced nowhere else, so a failed spin can't reroll the result.
+type CasinoRouletteSeed struct {
+	UserId uint `gorm:"primaryKey;autoIncrement:false"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64"`
+	Created time.Time `gorm:"autoCreateTime"`
+}
+
+// CasinoRouletteSpin is one played spin with everything needed to verify
+// it: the revealed server seed, the hash shown before the bet and the
+// player's client seed. Each server seed is used exactly once (unique
+// hash), which also makes a double-submitted spin a replay, not a second
+// spin.
+type CasinoRouletteSpin struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_roulette_spins_user_created,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64;uniqueIndex"`
+	ClientSeed string `gorm:"not null;size:256"`
+	Number int `gorm:"not null"`
+	// Bets is the normalized []casino.RouletteBet as JSON.
+	Bets string `gorm:"not null;type:text"`
+	Stake int64 `gorm:"not null"`
+	Payout int64 `gorm:"not null"`
+	Created time.Time `gorm:"autoCreateTime;index:idx_casino_roulette_spins_user_created,priority:2"`
 }

@@ -23,6 +23,10 @@ import (
 
 func FindLastProfileByVkIdForBattleDate(vkId uint, battleDate *time.Time) (*model.Profile, error) {
 	db := database.GetDb()
+	if (battleDate == nil) {
+		return nil, fmt.Errorf("No battle date to look a profile up for vk id: %d", vkId)
+	}
+
 	profile := model.Profile{}
 	previousBattleMoment, battleMoment := BattleProfileWindow(*battleDate)
 

@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 	"time"
 
+	"jiqiren/bot/casino"
 	"jiqiren/bot/database/model"
 	"jiqiren/bot/database/repository"
 	"jiqiren/bot/panel/auth"
@@ -13,8 +15,8 @@ import (
 
 // "Казино" — the player's own casino section. Like "Мой профиль", whose
 // balance to show comes solely from the session: no route here takes a
-// user/vk id. Split into tabs; for now only the profile (balance and its
-// history), the games will join it.
+// user/vk id. Split into tabs: the profile (balance and its history) and
+// the games.
 
 const casinoLedgerPageSize = 20
 
@@ -32,6 +34,7 @@ type casinoLedgerRow struct {
 
 type casinoProfileData struct {
 	Tabs casinoTabsData
+	WelcomeBonus string
 	Balance string
 	Rows []casinoLedgerRow
 	Total int64
@@ -51,12 +54,30 @@ func requireCasino(w http.ResponseWriter, r *http.Request) *model.User {
 	return user
 }
 
+// welcomeBonusNote grants the welcome bonus on the player's first visit
+// to any casino page and returns the line announcing it ("" otherwise).
+// A failure only costs the announcement: the next visit tries again.
+func welcomeBonusNote(user *model.User) string {
+	granted, err := repository.GrantCasinoWelcomeBonus(user.Id)
+	if (err != nil) {
+		log.Printf("casino welcome bonus for user %d: %v", user.Id, err)
+		return ""
+	}
+	if (!granted) {
+		return ""
+	}
+
+	return "🎁 Добро пожаловать в казино! На баланс зачислен приветственный бонус: " + groupThousands(uint64(casino.WelcomeBonus)) + "💵."
+}
+
 // CasinoProfile shows the balance and its history, a page at a time.
 func CasinoProfile(w http.ResponseWriter, r *http.Request) {
 	user := requireCasino(w, r)
 	if (user == nil) {
 		return
 	}
+
+	welcome := welcomeBonusNote(user)
 
 	balance, balanceErr := repository.CasinoBalance(user.Id)
 	if (balanceErr != nil) {
@@ -96,6 +117,7 @@ func CasinoProfile(w http.ResponseWriter, r *http.Request) {
 
 	data := casinoProfileData{
 		Tabs: casinoTabsData{Active: "profile"},
+		WelcomeBonus: welcome,
 		Balance: groupThousands(uint64(balance)),
 		Rows: buildCasinoLedgerRows(entries, battleDates),
 		Total: total,
@@ -181,6 +203,12 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 		return "битва" + battle
 	case model.CasinoKindBattleTopUp:
 		return "доначисление за битву" + battle + " (профиль до битвы)"
+	case model.CasinoKindWelcomeBonus:
+		return "приветственный бонус"
+	case model.CasinoKindRouletteBet:
+		return "рулетка: ставка"
+	case model.CasinoKindRouletteWin:
+		return "рулетка: выигрыш"
 	}
 
 	return kind

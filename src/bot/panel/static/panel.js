@@ -671,3 +671,356 @@ function mskTimeLabel(ms) {
       message("не удалось загрузить график", themeDanger);
     });
 })();
+
+// Roulette: betting board, wheel animation and the in-browser spin
+// verifier. The server decides every spin; the wheel only shows it.
+(function () {
+  var root = document.querySelector("[data-roulette]");
+  if (!root) {
+    return;
+  }
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var WHEEL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+  var RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+  var POCKETS = 37;
+  var ACCEPT_BELOW = 4294967289; // floor(2^32 / 37) * 37
+  var STEP = 360 / POCKETS;
+  var SPIN_MS = 4500;
+
+  var bets = {};
+  var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
+  var seedHash = root.getAttribute("data-seed-hash");
+  var rotation = 0;
+  var spinning = false;
+  var customClientSeed = false;
+
+  var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
+  var chipInput = root.querySelector('input[name="chip"]');
+  var clientSeedInput = root.querySelector('input[name="clientSeed"]');
+  var spinButton = root.querySelector('[data-action="spin"]');
+  var rotor = root.querySelector(".roulette-wheel-rotor");
+
+  function colorOf(number) {
+    if (number === 0) {
+      return "green";
+    }
+    return RED.indexOf(number) >= 0 ? "red" : "black";
+  }
+
+  function groupThousands(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  function randomClientSeed() {
+    var bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+
+  // --- wheel ---
+
+  function polar(radius, degrees) {
+    var radians = (degrees - 90) * Math.PI / 180;
+    return [150 + radius * Math.cos(radians), 150 + radius * Math.sin(radians)];
+  }
+
+  function buildWheel() {
+    WHEEL_ORDER.forEach(function (number, index) {
+      var from = index * STEP - STEP / 2;
+      var to = from + STEP;
+      var outerFrom = polar(140, from), outerTo = polar(140, to);
+      var innerFrom = polar(95, from), innerTo = polar(95, to);
+
+      var pocket = document.createElementNS(SVG_NS, "path");
+      pocket.setAttribute("d", "M" + outerFrom + " A140,140 0 0 1 " + outerTo + " L" + innerTo + " A95,95 0 0 0 " + innerFrom + " Z");
+      pocket.setAttribute("class", "roulette-pocket roulette-" + colorOf(number));
+      rotor.appendChild(pocket);
+
+      var at = polar(120, index * STEP);
+      var label = document.createElementNS(SVG_NS, "text");
+      label.setAttribute("x", at[0]);
+      label.setAttribute("y", at[1]);
+      label.setAttribute("transform", "rotate(" + (index * STEP) + " " + at[0] + " " + at[1] + ")");
+      label.setAttribute("class", "roulette-pocket-label");
+      label.textContent = number;
+      rotor.appendChild(label);
+    });
+
+    var hub = document.createElementNS(SVG_NS, "circle");
+    hub.setAttribute("cx", 150);
+    hub.setAttribute("cy", 150);
+    hub.setAttribute("r", 95);
+    hub.setAttribute("class", "roulette-hub");
+    rotor.appendChild(hub);
+  }
+
+  // spinTo turns the wheel (always forward, several full turns) so that
+  // number's pocket stops under the pointer at the top.
+  function spinTo(number, done) {
+    var index = WHEEL_ORDER.indexOf(number);
+    var target = ((-index * STEP) % 360 + 360) % 360;
+    var current = ((rotation % 360) + 360) % 360;
+    var jitter = (Math.random() - 0.5) * STEP * 0.6;
+    rotation += 360 * 5 + ((target - current + 360) % 360) + jitter;
+
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var duration = reduceMotion ? 300 : SPIN_MS;
+    rotor.style.transitionDuration = duration + "ms";
+    rotor.style.transform = "rotate(" + rotation + "deg)";
+    setTimeout(done, duration + 50);
+  }
+
+  // --- bets ---
+
+  function betKey(cell) {
+    var kind = cell.getAttribute("data-bet-kind");
+    return kind === "number" ? "n" + cell.getAttribute("data-bet-number") : kind;
+  }
+
+  function totalStake() {
+    return Object.keys(bets).reduce(function (sum, key) { return sum + bets[key]; }, 0);
+  }
+
+  function renderBets() {
+    root.querySelectorAll(".roulette-cell").forEach(function (cell) {
+      var amount = bets[betKey(cell)];
+      cell.querySelector(".roulette-chip").textContent = amount ? groupThousands(amount) : "";
+      cell.classList.toggle("has-bet", !!amount);
+    });
+    field("stake").textContent = groupThousands(totalStake());
+    spinButton.disabled = spinning || totalStake() === 0;
+  }
+
+  root.querySelectorAll(".roulette-cell").forEach(function (cell) {
+    cell.addEventListener("click", function () {
+      if (spinning) {
+        return;
+      }
+      var chip = parseInt(chipInput.value, 10);
+      if (!(chip >= 1)) {
+        showErrorPopup("Фишка — целое число от 1");
+        return;
+      }
+      var key = betKey(cell);
+      bets[key] = (bets[key] || 0) + chip;
+      renderBets();
+    });
+  });
+
+  root.querySelector('[data-action="clear"]').addEventListener("click", function () {
+    if (!spinning) {
+      bets = {};
+      renderBets();
+    }
+  });
+
+  function requestBets() {
+    return Object.keys(bets).map(function (key) {
+      if (key.charAt(0) === "n") {
+        return { kind: "number", number: parseInt(key.slice(1), 10), amount: bets[key] };
+      }
+      return { kind: key, number: 0, amount: bets[key] };
+    });
+  }
+
+  // --- spin ---
+
+  function setSeedHash(hash) {
+    seedHash = hash;
+    field("seedHash").textContent = hash;
+  }
+
+  function showResult(spin) {
+    var result = field("result");
+    result.textContent = "";
+    var badge = document.createElement("span");
+    badge.className = "roulette-number roulette-" + spin.color;
+    badge.textContent = spin.number;
+    result.appendChild(badge);
+    result.appendChild(document.createTextNode(" " + spin.net + "💵"));
+    result.className = "roulette-result " + (spin.isWin ? "casino-credit" : "casino-debit");
+  }
+
+  function spinRow(spin) {
+    var row = document.createElement("tr");
+    row.setAttribute("data-spin-id", spin.id);
+    row.setAttribute("data-server-seed", spin.serverSeed);
+    row.setAttribute("data-server-seed-hash", spin.serverSeedHash);
+    row.setAttribute("data-client-seed", spin.clientSeed);
+    row.setAttribute("data-number", spin.number);
+
+    var cell = function (text, className) {
+      var td = document.createElement("td");
+      if (className) {
+        td.className = className;
+      }
+      if (text !== null) {
+        td.textContent = text;
+      }
+      row.appendChild(td);
+      return td;
+    };
+
+    cell(spin.date);
+    cell(spin.bets);
+    var numberCell = cell(null);
+    var badge = document.createElement("span");
+    badge.className = "roulette-number roulette-" + spin.color;
+    badge.textContent = spin.number;
+    numberCell.appendChild(badge);
+    cell(spin.stake);
+    cell(spin.payout);
+    cell(spin.net, spin.isWin ? "casino-credit" : "casino-debit");
+    var verifyCell = cell(null);
+    var verify = document.createElement("button");
+    verify.type = "button";
+    verify.className = "link roulette-verify-spin";
+    verify.title = "проверить честность спина";
+    verify.textContent = "проверить";
+    verifyCell.appendChild(verify);
+
+    return row;
+  }
+
+  spinButton.addEventListener("click", function () {
+    var stake = totalStake();
+    if (spinning || stake === 0) {
+      return;
+    }
+    if (stake > balance) {
+      showErrorPopup("Недостаточно средств на балансе");
+      return;
+    }
+
+    var clientSeed = clientSeedInput.value;
+    spinning = true;
+    renderBets();
+
+    fetch(root.getAttribute("data-spin-url"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seedHash: seedHash, clientSeed: clientSeed, bets: requestBets() })
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (json.nextSeedHash) {
+          setSeedHash(json.nextSeedHash);
+        }
+        if (json.error) {
+          throw new Error(json.error);
+        }
+
+        spinTo(json.spin.number, function () {
+          showResult(json.spin);
+          balance = json.balanceRaw;
+          field("balance").textContent = json.balance;
+          field("history").insertBefore(spinRow(json.spin), field("history").firstChild);
+          root.querySelector(".roulette-history-empty").hidden = true;
+          if (!customClientSeed) {
+            clientSeedInput.value = randomClientSeed();
+          }
+          spinning = false;
+          renderBets();
+        });
+      })
+      .catch(function (error) {
+        spinning = false;
+        renderBets();
+        showErrorPopup(error && error.message ? error.message : "Не удалось сыграть спин");
+      });
+  });
+
+  // --- fairness ---
+
+  clientSeedInput.value = randomClientSeed();
+  clientSeedInput.addEventListener("input", function () {
+    customClientSeed = true;
+  });
+  root.querySelector('[data-action="new-client-seed"]').addEventListener("click", function () {
+    clientSeedInput.value = randomClientSeed();
+    customClientSeed = false;
+  });
+
+  function hex(buffer) {
+    return Array.prototype.map.call(new Uint8Array(buffer), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+
+  function computeSpin(serverSeed, clientSeed) {
+    var encoder = new TextEncoder();
+    return crypto.subtle.importKey("raw", encoder.encode(serverSeed), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+      .then(function (key) {
+        function round(r) {
+          var message = r === 0 ? clientSeed : clientSeed + ":" + r;
+          return crypto.subtle.sign("HMAC", key, encoder.encode(message)).then(function (signature) {
+            var view = new DataView(signature);
+            for (var offset = 0; offset + 4 <= view.byteLength; offset += 4) {
+              var value = view.getUint32(offset);
+              if (value < ACCEPT_BELOW) {
+                return value % POCKETS;
+              }
+            }
+            return round(r + 1);
+          });
+        }
+        return round(0);
+      });
+  }
+
+  var verifyInputs = {
+    serverSeed: root.querySelector('input[name="verifyServerSeed"]'),
+    serverSeedHash: root.querySelector('input[name="verifyServerSeedHash"]'),
+    clientSeed: root.querySelector('input[name="verifyClientSeed"]'),
+    number: root.querySelector('input[name="verifyNumber"]')
+  };
+
+  function verify() {
+    var out = field("verifyResult");
+    if (!window.crypto || !crypto.subtle) {
+      out.textContent = "Проверка в браузере работает только по https — воспользуйтесь кодом на Python ниже.";
+      return;
+    }
+
+    var serverSeed = verifyInputs.serverSeed.value;
+    var expectedHash = verifyInputs.serverSeedHash.value.trim().toLowerCase();
+    var clientSeed = verifyInputs.clientSeed.value;
+    var expectedNumber = verifyInputs.number.value === "" ? null : parseInt(verifyInputs.number.value, 10);
+
+    Promise.all([
+      crypto.subtle.digest("SHA-256", new TextEncoder().encode(serverSeed)).then(hex),
+      computeSpin(serverSeed, clientSeed)
+    ]).then(function (results) {
+      var hashOk = results[0] === expectedHash;
+      var numberOk = expectedNumber === null || results[1] === expectedNumber;
+      out.textContent =
+        (hashOk ? "✅ хеш сида совпадает с показанным до ставки" : "❌ хеш сида не совпадает: " + results[0]) +
+        " · выпадает " + results[1] +
+        (expectedNumber === null ? "" : (numberOk ? " ✅ совпадает" : " ❌ а записано " + expectedNumber));
+      out.className = "roulette-verify-result " + (hashOk && numberOk ? "casino-credit" : "casino-debit");
+    });
+  }
+
+  root.querySelector('[data-action="verify"]').addEventListener("click", verify);
+
+  // "проверить" in a history row: unfold the fairness block, fill it in
+  // with that spin and check it right away.
+  field("history").addEventListener("click", function (event) {
+    var button = event.target.closest(".roulette-verify-spin");
+    if (!button) {
+      return;
+    }
+    var row = button.closest("tr");
+    verifyInputs.serverSeed.value = row.getAttribute("data-server-seed");
+    verifyInputs.serverSeedHash.value = row.getAttribute("data-server-seed-hash");
+    verifyInputs.clientSeed.value = row.getAttribute("data-client-seed");
+    verifyInputs.number.value = row.getAttribute("data-number");
+    var details = root.querySelector(".roulette-fairness");
+    details.open = true;
+    details.scrollIntoView({ behavior: "smooth", block: "start" });
+    verify();
+  });
+
+  buildWheel();
+  renderBets();
+})();

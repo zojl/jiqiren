@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -391,4 +392,209 @@ func TestCasinoLedgerIsNewestFirstAndPaged(t *testing.T) {
 	if (err != nil || len(last) != 1 || last[0].Kind != model.CasinoKindBattle || last[0].Amount != 500) {
 		t.Fatalf("last page = %+v, err = %v; want the half-paid battle", last, err)
 	}
+}
+
+func fundedUser(t *testing.T, amount uint) model.User {
+	t.Helper()
+	user := newUser(t)
+	newProfile(t, user, preBattle)
+	if _, _, err := repository.StoreReport(newReport(user, battleDate, amount), now); (err != nil) {
+		t.Fatal(err)
+	}
+
+	return user
+}
+
+func TestRouletteSpinIsVerifiableAndSettled(t *testing.T) {
+	user := fundedUser(t, 1000)
+
+	shown, err := repository.PendingRouletteSeedHash(user.Id)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	again, _ := repository.PendingRouletteSeedHash(user.Id)
+	if (again != shown) {
+		t.Fatal("the pending seed must stay put until it is spun")
+	}
+
+	bets, stake, _ := casino.NormalizeBets([]casino.RouletteBet{{Kind: casino.BetRed, Amount: 100}, {Kind: casino.BetNumber, Number: 7, Amount: 10}})
+	result, err := repository.SpinRoulette(user.Id, shown, "my seed", bets, stake)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+
+	spin := result.Spin
+	if (casino.ServerSeedHash(spin.ServerSeed) != shown || spin.ServerSeedHash != shown) {
+		t.Fatal("the revealed seed must match the hash shown before the bet")
+	}
+	if (spin.Number != casino.SpinNumber(spin.ServerSeed, "my seed")) {
+		t.Fatal("the number must follow from the seeds")
+	}
+	if (spin.Payout != casino.RoulettePayout(bets, spin.Number)) {
+		t.Fatal("payout")
+	}
+	if (result.NextSeedHash == shown || result.NextSeedHash == "") {
+		t.Fatal("a spin must replace the pending seed")
+	}
+	assertLedgerMatches(t, user, 1000-110+spin.Payout)
+}
+
+func TestRouletteRefusalKeepsTheSeed(t *testing.T) {
+	user := fundedUser(t, 100)
+	shown, _ := repository.PendingRouletteSeedHash(user.Id)
+
+	bets, stake, _ := casino.NormalizeBets([]casino.RouletteBet{{Kind: casino.BetBlack, Amount: 101}})
+	if _, err := repository.SpinRoulette(user.Id, shown, "seed", bets, stake); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+
+	// No reroll: the refused spin left the seed — and so the number — as is.
+	if after, _ := repository.PendingRouletteSeedHash(user.Id); (after != shown) {
+		t.Fatal("a refused spin must not replace the seed")
+	}
+	var spins int64
+	database.GetDb().Model(&model.CasinoRouletteSpin{}).Where("user_id = ?", user.Id).Count(&spins)
+	if (spins != 0) {
+		t.Fatal("a refused spin must leave no record")
+	}
+	assertLedgerMatches(t, user, 100)
+
+}
+
+func TestRouletteStaleHashIsRefused(t *testing.T) {
+	user := fundedUser(t, 100)
+	bets, stake, _ := casino.NormalizeBets([]casino.RouletteBet{{Kind: casino.BetRed, Amount: 1}})
+	if _, err := repository.SpinRoulette(user.Id, strings.Repeat("0", 64), "seed", bets, stake); (!errors.Is(err, repository.ErrRouletteSeedChanged)) {
+		t.Fatalf("err = %v, want ErrRouletteSeedChanged", err)
+	}
+	assertLedgerMatches(t, user, 100)
+}
+
+// A double-clicked spin (same shown hash, sent concurrently) is played once;
+// the repeats get that same spin back.
+func TestConcurrentRepeatedSpinPlaysOnce(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, _ := repository.PendingRouletteSeedHash(user.Id)
+	bets, stake, _ := casino.NormalizeBets([]casino.RouletteBet{{Kind: casino.BetBlack, Amount: 100}})
+
+	const copies = 8
+	ids := make(chan uint, copies)
+	var wg sync.WaitGroup
+	for i := 0; i < copies; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			result, err := repository.SpinRoulette(user.Id, shown, "seed", bets, stake)
+			if (err != nil) {
+				t.Error(err)
+				return
+			}
+			ids <- result.Spin.Id
+		}()
+	}
+	wg.Wait()
+	close(ids)
+
+	distinct := map[uint]bool{}
+	for id := range ids {
+		distinct[id] = true
+	}
+	if (len(distinct) != 1) {
+		t.Fatalf("%d distinct spins, want 1", len(distinct))
+	}
+
+	spins, _ := repository.FindRouletteSpins(user.Id, 10)
+	if (len(spins) != 1) {
+		t.Fatalf("%d spins stored", len(spins))
+	}
+	assertLedgerMatches(t, user, 1000-100+spins[0].Payout)
+}
+
+// Spins racing from several tabs, each on whatever seed it last saw: none
+// may overdraw, every stored spin uses its own seed.
+func TestConcurrentSpinsNeverOverdraw(t *testing.T) {
+	user := fundedUser(t, 300)
+	bets, stake, _ := casino.NormalizeBets([]casino.RouletteBet{{Kind: casino.BetNumber, Number: 36, Amount: 100}})
+
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for attempt := 0; attempt < 5; attempt++ {
+				shown, err := repository.PendingRouletteSeedHash(user.Id)
+				if (err != nil) {
+					t.Error(err)
+					return
+				}
+				_, err = repository.SpinRoulette(user.Id, shown, "seed", bets, stake)
+				if (err == nil || errors.Is(err, repository.ErrInsufficientFunds)) {
+					return
+				}
+				if (!errors.Is(err, repository.ErrRouletteSeedChanged)) {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	spins, _ := repository.FindRouletteSpins(user.Id, 100)
+	var payouts int64
+	hashes := map[string]bool{}
+	for _, spin := range spins {
+		payouts += spin.Payout
+		hashes[spin.ServerSeedHash] = true
+		if (spin.Number != casino.SpinNumber(spin.ServerSeed, spin.ClientSeed)) {
+			t.Fatal("spin does not follow from its seeds")
+		}
+	}
+	if (len(hashes) != len(spins)) {
+		t.Fatal("a server seed was used twice")
+	}
+	balance, _ := repository.CasinoBalance(user.Id)
+	if (balance < 0 || balance != 300-int64(len(spins))*100+payouts) {
+		t.Fatalf("balance %d after %d spins paying %d", balance, len(spins), payouts)
+	}
+	assertLedgerMatches(t, user, balance)
+}
+
+// The casino opened in several tabs at once: the welcome bonus is still
+// credited once, and never again on later visits.
+func TestWelcomeBonusIsGrantedOnce(t *testing.T) {
+	user := fundedUser(t, 300)
+
+	var granted atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := repository.GrantCasinoWelcomeBonus(user.Id)
+			if (err != nil) {
+				t.Error(err)
+			}
+			if (ok) {
+				granted.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if (granted.Load() != 1) {
+		t.Fatalf("granted %d times, want 1", granted.Load())
+	}
+	if ok, err := repository.GrantCasinoWelcomeBonus(user.Id); (ok || err != nil) {
+		t.Fatalf("a later visit: granted = %v, err = %v", ok, err)
+	}
+	assertLedgerMatches(t, user, 300+casino.WelcomeBonus)
+}
+
+func TestWelcomeBonusOpensAnAccount(t *testing.T) {
+	user := newUser(t)
+	if ok, err := repository.GrantCasinoWelcomeBonus(user.Id); (!ok || err != nil) {
+		t.Fatalf("granted = %v, err = %v", ok, err)
+	}
+	assertLedgerMatches(t, user, casino.WelcomeBonus)
 }

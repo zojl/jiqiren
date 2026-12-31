@@ -86,3 +86,23 @@ func TestCasinoTemplates(t *testing.T) {
 		t.Fatal("an empty history shows a hint and no pager")
 	}
 }
+
+func TestCasinoWelcomeBanner(t *testing.T) {
+	note := "🎁 Добро пожаловать в казино! На баланс зачислен приветственный бонус: 1\u00a0000💵."
+	profile := render(t, "casino_profile", casinoProfileData{Tabs: casinoTabsData{Active: "profile"}, Balance: "1\u00a0000", WelcomeBonus: note})
+	roulette := render(t, "casino_roulette", roulettePageData{Tabs: casinoTabsData{Active: "roulette"}, Board: rouletteBoard(), WelcomeBonus: note})
+	for name, page := range map[string]string{"profile": profile, "roulette": roulette} {
+		if (!strings.Contains(page, `class="casino-welcome"`) || !strings.Contains(page, "приветственный бонус: 1")) {
+			t.Errorf("%s page lacks the welcome banner", name)
+		}
+	}
+
+	later := render(t, "casino_profile", casinoProfileData{Tabs: casinoTabsData{Active: "profile"}, Balance: "0"})
+	if (strings.Contains(later, `class="casino-welcome"`)) {
+		t.Fatal("no banner once the bonus has been granted")
+	}
+
+	if (casinoOperationLabel(model.CasinoKindWelcomeBonus, nil) != "приветственный бонус") {
+		t.Fatal("welcome bonus ledger label")
+	}
+}
