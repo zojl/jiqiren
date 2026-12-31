@@ -323,6 +323,20 @@ tr.profile-hidden td:not(:last-child) { opacity: 0.45; text-decoration: line-thr
   border-radius: 4px;
   color: var(--accent);
 }
+.casino-balance [data-field="balance"] { display: inline-block; padding: 0 4px; border-radius: 4px; }
+.casino-balance-win { animation: casino-balance-win 1.4s ease-out; }
+.casino-balance-loss { animation: casino-balance-loss 1s ease-out; }
+@keyframes casino-balance-win {
+  0%, 30% { background: color-mix(in srgb, var(--success) 40%, transparent); transform: scale(1.15); }
+  100% { background: transparent; transform: scale(1); }
+}
+@keyframes casino-balance-loss {
+  0% { background: color-mix(in srgb, var(--fg) 20%, transparent); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .casino-balance-win, .casino-balance-loss { animation-duration: 0.01s; }
+}
 .casino-balance dd { font-size: 1.4em; color: var(--accent); }
 table.casino-ledger td { white-space: nowrap; }
 table.casino-ledger td:nth-child(2) { white-space: normal; }

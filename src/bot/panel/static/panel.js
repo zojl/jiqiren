@@ -696,6 +696,18 @@ function casinoHmac(serverSeed, message) {
     .then(function (signature) { return new DataView(signature); });
 }
 
+// casinoShowBalance writes the balance into the page's balance field;
+// with a flash ("win" or "loss") it briefly highlights the change.
+function casinoShowBalance(root, raw, flash) {
+  var balanceField = root.querySelector('[data-field="balance"]');
+  balanceField.textContent = casinoGroupThousands(raw);
+  balanceField.classList.remove("casino-balance-win", "casino-balance-loss");
+  if (flash) {
+    balanceField.offsetWidth; // restart the animation
+    balanceField.classList.add("casino-balance-" + flash);
+  }
+}
+
 function casinoSha256Hex(text) {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(casinoHex);
 }
@@ -916,6 +928,7 @@ function casinoSha256Hex(text) {
     var clientSeed = clientSeedInput.value;
     spinning = true;
     renderBets();
+    casinoShowBalance(root, balance - stake);
 
     fetch(root.getAttribute("data-spin-url"), {
       method: "POST",
@@ -935,7 +948,7 @@ function casinoSha256Hex(text) {
         spinTo(json.spin.number, function () {
           showResult(json.spin);
           balance = json.balanceRaw;
-          field("balance").textContent = json.balance;
+          casinoShowBalance(root, balance, json.spin.isWin ? "win" : "loss");
           field("history").insertBefore(spinRow(json.spin), field("history").firstChild);
           root.querySelector(".roulette-history-empty").hidden = true;
           if (!customClientSeed) {
@@ -948,6 +961,7 @@ function casinoSha256Hex(text) {
       .catch(function (error) {
         spinning = false;
         renderBets();
+        casinoShowBalance(root, balance);
         showErrorPopup(error && error.message ? error.message : "Не удалось сыграть спин");
       });
   });
@@ -1178,6 +1192,7 @@ function casinoSha256Hex(text) {
     spinning = true;
     renderStake();
     clearHits();
+    casinoShowBalance(root, balance - bet * LINE_COUNT);
     field("result").textContent = "";
 
     fetch(root.getAttribute("data-spin-url"), {
@@ -1202,7 +1217,7 @@ function casinoSha256Hex(text) {
           result.textContent = json.spin.wins.length ? json.spin.net + "💵" : "мимо";
           result.className = "slots-result " + (json.spin.isWin ? "casino-credit" : "casino-debit");
           balance = json.balanceRaw;
-          field("balance").textContent = json.balance;
+          casinoShowBalance(root, balance, json.spin.isWin ? "win" : "loss");
           field("history").insertBefore(spinRow(json.spin), field("history").firstChild);
           root.querySelector(".roulette-history-empty").hidden = true;
           if (!customClientSeed) {
@@ -1215,6 +1230,7 @@ function casinoSha256Hex(text) {
       .catch(function (error) {
         spinning = false;
         renderStake();
+        casinoShowBalance(root, balance);
         showErrorPopup(error && error.message ? error.message : "Не удалось сыграть спин");
       });
   });
