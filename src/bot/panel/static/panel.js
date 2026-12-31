@@ -1410,6 +1410,12 @@ function casinoSha256Hex(text) {
   var SYMBOLS = JSON.parse(root.getAttribute("data-symbols"));
   var PRIZES = [["J", 1000, 1], ["D", 200, 5], ["L", 50, 20], ["C", 10, 100], ["B", 3, 600], ["X", 2, 1000], ["Z", 1, 1600]];
   var REVEAL_AT = 0.5; // a cell opens by itself once half of it is scratched
+  // "открыть всё": tickets are scratched all at once (each starting a bit
+  // after the previous one), so it takes about two seconds however many.
+  var AUTO_CELL_MS = 150; // one cell's coin stroke
+  var AUTO_PAUSE_MS = 30;
+  var AUTO_LAST_MS = 600; // …and the last one, when it may complete a pair
+  var AUTO_STAGGER_MS = 80;
 
   var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
   var seedHash = root.getAttribute("data-seed-hash");
@@ -1480,7 +1486,7 @@ function casinoSha256Hex(text) {
     this.strokes = 0;
 
     this.canvas.addEventListener("pointerdown", function (event) {
-      if (!ticket.scratchable()) {
+      if (!ticket.manual()) {
         return;
       }
       try {
@@ -1506,6 +1512,11 @@ function casinoSha256Hex(text) {
 
   Ticket.prototype.scratchable = function () {
     return !this.open && this.view !== null;
+  };
+
+  // manual: scratchable by hand — not while the coin is wiping it.
+  Ticket.prototype.manual = function () {
+    return this.scratchable() && !this.auto;
   };
 
   Ticket.prototype.cellRect = function (index) {
@@ -1558,6 +1569,103 @@ function casinoSha256Hex(text) {
     var rect = this.cellRect(index);
     this.context.clearRect(rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2);
     this.revealed[index] = true;
+    this.updatePairs();
+  };
+
+  // updatePairs makes two open cells of the same symbol pulse while the
+  // ticket is still being scratched — one more and it's a triple.
+  Ticket.prototype.updatePairs = function () {
+    var counts = {};
+    var ticket = this;
+    this.cells.forEach(function (cell, i) {
+      if (ticket.revealed[i]) {
+        counts[cell.textContent] = (counts[cell.textContent] || 0) + 1;
+      }
+    });
+    this.cells.forEach(function (cell, i) {
+      cell.classList.toggle("lottery-pair", !ticket.open && ticket.revealed[i] && counts[cell.textContent] === 2);
+    });
+  };
+
+  // revealOrder: cells to scratch automatically, for suspense — singles
+  // first, then symbols that come twice or more, so a possible triple is
+  // left for last. The ticket is already settled; this is only the order
+  // the foil comes off in.
+  Ticket.prototype.revealOrder = function () {
+    var counts = {};
+    var letters = this.view.letters;
+    for (var i = 0; i < 9; i++) {
+      counts[letters.charAt(i)] = (counts[letters.charAt(i)] || 0) + 1;
+    }
+    var order = [];
+    for (var j = 0; j < 9; j++) {
+      if (!this.revealed[j]) {
+        order.push(j);
+      }
+    }
+    order.sort(function (a, b) {
+      return (counts[letters.charAt(a)] - counts[letters.charAt(b)]) || (a - b);
+    });
+    return order;
+  };
+
+  // scratchCell wipes one cell with a zigzag coin stroke over duration ms.
+  Ticket.prototype.scratchCell = function (index, duration, done) {
+    var ticket = this, rect = this.cellRect(index), context = this.context;
+    var passes = 4, start = null, last = null;
+    function pointAt(t) {
+      var pass = Math.min(passes - 1, Math.floor(t * passes));
+      var along = t * passes - pass;
+      var x = pass % 2 ? 1 - along : along;
+      return { x: rect.x + rect.w * (0.1 + 0.8 * x), y: rect.y + rect.h * (0.15 + 0.7 * (pass + along * 0.5) / passes) };
+    }
+    function frame(now) {
+      if (start === null) {
+        start = now;
+      }
+      var t = Math.min(1, (now - start) / duration);
+      var point = pointAt(t);
+      context.globalCompositeOperation = "destination-out";
+      context.lineWidth = rect.h * 0.38;
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo((last || point).x, (last || point).y);
+      context.lineTo(point.x, point.y);
+      context.stroke();
+      last = point;
+      if (t < 1) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      ticket.clearCell(index);
+      done();
+    }
+    requestAnimationFrame(frame);
+  };
+
+  // autoReveal scratches the whole ticket cell by cell; the last cell,
+  // when it can still complete a pair, comes off slowly.
+  Ticket.prototype.autoReveal = function (done) {
+    if (!this.scratchable()) {
+      done();
+      return;
+    }
+    var ticket = this, order = this.revealOrder(), step = 0;
+    this.auto = true;
+    function next() {
+      if (step >= order.length) {
+        ticket.auto = false;
+        ticket.finish();
+        done();
+        return;
+      }
+      var index = order[step++];
+      var tense = step === order.length && ticket.el.querySelector(".lottery-pair");
+      ticket.scratchCell(index, tense ? AUTO_LAST_MS : AUTO_CELL_MS, function () {
+        setTimeout(next, tense ? 0 : AUTO_PAUSE_MS);
+      });
+    }
+    next();
   };
 
   Ticket.prototype.scratchedShare = function (index) {
@@ -1574,7 +1682,7 @@ function casinoSha256Hex(text) {
   };
 
   Ticket.prototype.check = function () {
-    if (!this.scratchable()) {
+    if (!this.manual()) {
       return;
     }
     for (var i = 0; i < 9; i++) {
@@ -1588,7 +1696,7 @@ function casinoSha256Hex(text) {
   };
 
   Ticket.prototype.scratch = function (event) {
-    if (!this.scratchable()) {
+    if (!this.manual()) {
       return;
     }
     var box = this.canvas.getBoundingClientRect();
@@ -1623,6 +1731,7 @@ function casinoSha256Hex(text) {
   // purchase once it was the last one.
   Ticket.prototype.finish = function () {
     this.open = true;
+    this.updatePairs();
     var letter = this.view.win ? winLetter(this.view.number) : "";
     var ticket = this;
     if (letter) {
@@ -1734,8 +1843,27 @@ function casinoSha256Hex(text) {
     });
   });
 
+  // "открыть всё" lets a coin scratch every ticket at once.
   revealButton.addEventListener("click", function () {
-    tickets.forEach(function (ticket) { ticket.revealAll(); });
+    if (revealButton.disabled) {
+      return;
+    }
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      tickets.forEach(function (ticket) { ticket.revealAll(); });
+      return;
+    }
+    revealButton.disabled = true;
+    var left = tickets.length;
+    tickets.forEach(function (ticket, i) {
+      setTimeout(function () {
+        ticket.autoReveal(function () {
+          if (--left === 0) {
+            revealButton.disabled = false;
+          }
+        });
+      }, i * AUTO_STAGGER_MS);
+    });
   });
 
   buyButton.addEventListener("click", function () {

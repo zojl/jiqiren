@@ -1314,3 +1314,13 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .slots-reel-tease, .roulette-tease .roulette-wheel { animation: none; }
 }
+
+/* Two of a kind open on a ticket still being scratched: one more to go. */
+.lottery-cell.lottery-pair { animation: lottery-pair 0.5s ease-in-out infinite alternate; }
+@keyframes lottery-pair {
+  from { box-shadow: inset 0 0 0 1px var(--warn); }
+  to { box-shadow: inset 0 0 0 2px var(--warn), 0 0 12px var(--warn); transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lottery-cell.lottery-pair { animation: none; box-shadow: inset 0 0 0 2px var(--warn); }
+}
