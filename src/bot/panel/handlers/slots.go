@@ -139,6 +139,18 @@ type slotsPageData struct {
 	Paytable []slotsPayView
 	Spins []slotsSpinView
 	LineCounts []int
+	// Lines: how many lines are picked when the page opens.
+	Lines int
+}
+
+// slotsStartingLines: the lines of the player's latest spin — their last
+// choice, wherever they played it — or 1 before their first spin.
+func slotsStartingLines(spins []model.CasinoSlotsSpin) int {
+	if (len(spins) > 0 && casino.ValidLineCount(spins[0].Lines) == nil) {
+		return spins[0].Lines
+	}
+
+	return 1
 }
 
 func SlotsPage(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +177,7 @@ func SlotsPage(w http.ResponseWriter, r *http.Request) {
 		BalanceRaw: balance,
 		SeedHash: seedHash,
 		JackpotIcon: jackpotIcon,
+		Lines: slotsStartingLines(spins),
 	}
 	for lines := 1; lines <= casino.SlotsLineCount; lines++ {
 		data.LineCounts = append(data.LineCounts, lines)

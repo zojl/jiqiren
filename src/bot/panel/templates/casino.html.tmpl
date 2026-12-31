@@ -168,7 +168,7 @@ def spin(server_seed, client_seed):
 {{template "casino_tabs" .Tabs}}
 {{template "casino_welcome" .WelcomeBonus}}
 
-<div class="slots" data-slots data-spin-url="/panel/casino/slots/spin" data-seed-hash="{{.SeedHash}}" data-balance="{{.BalanceRaw}}" data-strips="{{.StripsJson}}" data-lines="{{.LinesJson}}" data-jackpot="{{.JackpotIcon}}">
+<div class="slots" data-slots data-spin-url="/panel/casino/slots/spin" data-seed-hash="{{.SeedHash}}" data-balance="{{.BalanceRaw}}" data-strips="{{.StripsJson}}" data-lines="{{.LinesJson}}" data-jackpot="{{.JackpotIcon}}" data-lines-picked="{{.Lines}}">
   <dl class="budget casino-balance">
     <div class="budget-row"><dt>баланс</dt><dd><span data-field="balance">{{.Balance}}</span>💵</dd></div>
   </dl>
@@ -183,12 +183,12 @@ def spin(server_seed, client_seed):
     <div class="slots-result" data-field="result" aria-live="polite"></div>
 
     <div class="roulette-actions">
-      <span class="lottery-counts" role="group" aria-label="сколько линий">{{range .LineCounts}}<button type="button" class="btn lottery-count{{if eq . 5}} selected{{end}}" data-lines="{{.}}">{{.}}</button>{{end}}</span>
-      <span class="hint" data-field="linesLabel">5 линий</span>
+      <span class="lottery-counts" role="group" aria-label="сколько линий">{{range .LineCounts}}<button type="button" class="btn lottery-count{{if eq . $.Lines}} selected{{end}}" data-lines="{{.}}">{{.}}</button>{{end}}</span>
+      <span class="hint" data-field="linesLabel"></span>
     </div>
     <div class="roulette-actions">
       <label class="hint">на линию <input type="number" name="lineBet" min="1" step="1" value="10" inputmode="numeric"></label>
-      <span class="hint">ставка: <span data-field="stake">10 × 5 = 50</span>💵</span>
+      <span class="hint">ставка: <span data-field="stake"></span>💵</span>
       <button type="button" class="btn roulette-spin" data-action="spin">крутить</button>
     </div>
   </div>

@@ -68,6 +68,7 @@ func TestSlotsTemplate(t *testing.T) {
 		LinesJson: `[[1,1,1]]`,
 		Paytable: []slotsPayView{{Symbols: "🈵🈵🈵", Multiplier: 2000}, {Symbols: "🈵", Multiplier: 2}},
 		LineCounts: []int{1, 2, 3, 4, 5},
+		Lines: 3,
 		Spins: []slotsSpinView{{Id: 7, Stops: [3]int{14, 6, 18}, Window: [3]string{"🈵💡📦", "🛌💎💻", "🆒📦💡"}, ClientSeed: `my "seed"`}},
 	})
 
@@ -75,7 +76,7 @@ func TestSlotsTemplate(t *testing.T) {
 		`<a href="/panel/casino/slots" class="active">слоты</a>`,
 		`data-seed-hash="abc123"`, `data-stops="14,6,18"`, `data-client-seed="my &#34;seed&#34;"`,
 		`<span class="nowrap">🈵🈵🈵 ×2000</span> · <span class="nowrap">🈵 ×2</span>`, "🈵💡📦<br>🛌💎💻<br>🆒📦💡",
-		`class="btn lottery-count selected" data-lines="5">5</button>`, `data-lines="1">1</button>`, `class="slots-lines"`,
+		`class="btn lottery-count selected" data-lines="3">3</button>`, `data-lines="1">1</button>`, `class="slots-lines"`, `data-lines-picked="3"`,
 	} {
 		if (!strings.Contains(page, want)) {
 			t.Errorf("slots page lacks %q", want)
@@ -93,5 +94,17 @@ func TestSlotsTemplate(t *testing.T) {
 func TestCasinoOperationLabelsForSlots(t *testing.T) {
 	if (casinoOperationLabel(model.CasinoKindSlotsBet, nil) != "слоты: ставка" || casinoOperationLabel(model.CasinoKindSlotsWin, nil) != "слоты: выигрыш") {
 		t.Fatal("slots ledger labels")
+	}
+}
+
+func TestSlotsStartingLines(t *testing.T) {
+	if (slotsStartingLines(nil) != 1) {
+		t.Fatal("before the first spin: one line")
+	}
+	if (slotsStartingLines([]model.CasinoSlotsSpin{{Lines: 4}, {Lines: 2}}) != 4) {
+		t.Fatal("the latest spin's lines (newest first)")
+	}
+	if (slotsStartingLines([]model.CasinoSlotsSpin{{Lines: 0}}) != 1) {
+		t.Fatal("an invalid stored count falls back to one line")
 	}
 }

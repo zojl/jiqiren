@@ -1266,7 +1266,8 @@ function casinoSha256Hex(text) {
   var REEL = 32;
   var COPIES = 8;
   var DURATIONS = [1600, 2100, 2600];
-  var lines = LINES.length;
+  // Starts on the player's last choice (their latest spin's lines), or 1.
+  var lines = parseInt(root.getAttribute("data-lines-picked"), 10) || 1;
   var linesSvg = root.querySelector(".slots-lines");
   var TEASE_CELLS = 4;
   var TEASE_MS = 2400;
