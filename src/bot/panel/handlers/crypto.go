@@ -83,16 +83,21 @@ func formatUSD(text string) string {
 	return out
 }
 
-// moneyPerCoin: what one whole coin costs in money (cents), with two
-// decimals only when it's a small number ("67.75" for TON, "4 969 604"
-// for BTC).
+// moneyPerCoin: what one whole coin costs in money — whole and grouped
+// from 1 000 up ("49 696" for BTC), two decimals from 1 ("16.11"), four
+// below that ("0.6775" for TON).
 func moneyPerCoin(usd *big.Rat) string {
-	cents := new(big.Rat).Mul(usd, big.NewRat(100, 1))
-	if (cents.Cmp(big.NewRat(1000, 1)) >= 0) {
-		return groupThousands(new(big.Int).Quo(cents.Num(), cents.Denom()).Uint64())
+	money := new(big.Rat).Mul(usd, big.NewRat(casino.MoneyPerUSD, 1))
+	if (money.Cmp(big.NewRat(1000, 1)) >= 0) {
+		return groupThousands(new(big.Int).Quo(money.Num(), money.Denom()).Uint64())
 	}
 
-	return strings.TrimSuffix(strings.TrimRight(cents.FloatString(2), "0"), ".")
+	decimals := 4
+	if (money.Cmp(big.NewRat(1, 1)) >= 0) {
+		decimals = 2
+	}
+
+	return strings.TrimSuffix(strings.TrimRight(money.FloatString(decimals), "0"), ".")
 }
 
 func buildCryptoCoinViews(holdings map[string]int64, price func(string) (coinbase.Price, error)) []cryptoCoinView {

@@ -34,7 +34,7 @@ func TestFormatUSDAndMoneyPerCoin(t *testing.T) {
 		t.Fatalf("formatUSD = %q", got)
 	}
 
-	cases := map[string]string{"49696.04": "4 969 604", "0.6775": "67.75", "3": "300", "0.5": "50", "12.345": "1 234"}
+	cases := map[string]string{"49696.04": "49 696", "1611.26": "1 611", "0.6775": "0.6775", "3": "3", "0.5": "0.5", "16.114": "16.11", "0.00012345": "0.0001"}
 	for text, want := range cases {
 		usd, _ := casino.ParseUSDPrice(text)
 		if got := moneyPerCoin(usd); (got != want) {
@@ -44,12 +44,12 @@ func TestFormatUSDAndMoneyPerCoin(t *testing.T) {
 }
 
 func TestBuildCryptoCoinViews(t *testing.T) {
-	views := buildCryptoCoinViews(map[string]int64{"BTC": 200000}, stubPrices(map[string]string{"BTC": "49696.04", "ETH": "1611.26"}))
+	views := buildCryptoCoinViews(map[string]int64{"BTC": 2000000}, stubPrices(map[string]string{"BTC": "49696.04", "ETH": "1611.26"}))
 	if (len(views) != 3 || views[0].Symbol != "BTC" || views[2].Symbol != "TON") {
 		t.Fatalf("views = %+v", views)
 	}
 	btc := views[0]
-	if (!btc.Available || btc.Held != "0.002" || btc.Value != "9 939" || btc.USD != "$49 696.04") {
+	if (!btc.Available || btc.Held != "0.02" || btc.Value != "993" || btc.USD != "$49 696.04" || btc.PerCoin != "49 696") {
 		t.Fatalf("BTC = %+v", btc)
 	}
 	if (views[1].Held != "0" || views[1].Value != "0") {

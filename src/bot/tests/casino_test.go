@@ -1070,16 +1070,16 @@ func TestCryptoBuyAndSell(t *testing.T) {
 	if (err != nil) {
 		t.Fatal(err)
 	}
-	if (bought.Trade.Units != 200217 || bought.Units != 200217 || bought.Balance != 10000) {
+	if (bought.Trade.Units != 20021716 || bought.Units != 20021716 || bought.Balance != 10000) {
 		t.Fatalf("bought = %+v", bought)
 	}
 
 	// The price went up 10%: selling it all now gains, minus the fee.
-	sold, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "BTC", 200217, usd(t, "54665.64"), "54665.64")
+	sold, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "BTC", 20021716, usd(t, "54665.64"), "54665.64")
 	if (err != nil) {
 		t.Fatal(err)
 	}
-	want, _ := casino.MoneyForCoins(200217, usd(t, "54665.64"))
+	want, _ := casino.MoneyForCoins(20021716, usd(t, "54665.64"))
 	if (want != 10890) {
 		t.Fatalf("selling at +10%% gives %d, want 10 890", want)
 	}
@@ -1100,7 +1100,7 @@ func TestCryptoRefusals(t *testing.T) {
 	if _, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "ETH", 501, usd(t, "1611.26"), "1611.26"); (!errors.Is(err, repository.ErrInsufficientFunds)) {
 		t.Fatalf("buy over balance: err = %v", err)
 	}
-	if _, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "ETH", 1000, usd(t, "1611.26"), "1611.26"); (!errors.Is(err, repository.ErrInsufficientCoins)) {
+	if _, err := repository.SellCrypto(user.Id, requestId(t, "sell"), "ETH", 1_000_000, usd(t, "1611.26"), "1611.26"); (!errors.Is(err, repository.ErrInsufficientCoins)) {
 		t.Fatalf("sell without coins: err = %v", err)
 	}
 	if _, err := repository.BuyCrypto(user.Id, requestId(t, "buy"), "DOGE", 100, usd(t, "0.1"), "0.1"); (err == nil) {
@@ -1193,10 +1193,10 @@ func TestConcurrentCryptoSalesNeverOversell(t *testing.T) {
 func TestTopCryptoHolders(t *testing.T) {
 	whale := namedFundedUser(t, "Kit", 900_000_000)
 	fish := namedFundedUser(t, "Rybka", 10_000)
-	if _, err := repository.BuyCrypto(whale.Id, requestId(t, "buy"), "TON", 800_000_000, usd(t, "0.0001"), "0.0001"); (err != nil) {
+	if _, err := repository.BuyCrypto(whale.Id, requestId(t, "buy"), "TON", 8_000_000, usd(t, "0.01"), "0.01"); (err != nil) {
 		t.Fatal(err)
 	}
-	if _, err := repository.BuyCrypto(fish.Id, requestId(t, "buy"), "TON", 10_000, usd(t, "0.0001"), "0.0001"); (err != nil) {
+	if _, err := repository.BuyCrypto(fish.Id, requestId(t, "buy"), "TON", 10_000, usd(t, "0.01"), "0.01"); (err != nil) {
 		t.Fatal(err)
 	}
 

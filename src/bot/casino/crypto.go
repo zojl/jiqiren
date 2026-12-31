@@ -2,17 +2,19 @@ package casino
 
 import (
 	"errors"
+	"math"
 	"math/big"
 	"strings"
 )
 
 // Crypto desk: players swap casino money for coins and back at the live
-// market price, 1 money = 1 US cent. Every swap keeps a 0.5% fee — it's
+// market price, 1 money = $1 (MoneyPerUSD). Every swap keeps a 0.5% fee — it's
 // what the desk earns, and it covers the few seconds a cached price may lag
 // the market, so nobody can profit from trading on a stale price.
 //
-// Money is in whole units (cents), coins in CoinUnit-ths (like satoshi),
-// both integers; prices are exact rationals parsed from the price feed.
+// Money is in whole units, coins in CoinUnit-ths (like satoshi), both
+// integers; prices are exact rationals parsed from the price feed. A
+// conversion whose result wouldn't fit an int64 is refused, not wrapped.
 // Every conversion rounds down — in the casino's favor.
 
 type CryptoCoin struct {
@@ -64,13 +66,19 @@ func ParseUSDPrice(text string) (*big.Rat, error) {
 	return price, nil
 }
 
-// centsPerUnit is the price of one coin unit in cents.
-func centsPerUnit(usdPrice *big.Rat) *big.Rat {
-	return new(big.Rat).Mul(usdPrice, big.NewRat(100, CoinUnit))
+// MoneyPerUSD: how much money one US dollar is — 1 money = $1.
+const MoneyPerUSD = 1
+
+// moneyPerUnit is the price of one coin unit in money.
+func moneyPerUnit(usdPrice *big.Rat) *big.Rat {
+	return new(big.Rat).Mul(usdPrice, big.NewRat(MoneyPerUSD, CoinUnit))
 }
 
-func floorRat(value *big.Rat) int64 {
-	return new(big.Int).Quo(value.Num(), value.Denom()).Int64()
+// floorRat rounds a non-negative value down; ok is false when it doesn't
+// fit an int64.
+func floorRat(value *big.Rat) (int64, bool) {
+	floor := new(big.Int).Quo(value.Num(), value.Denom())
+	return floor.Int64(), floor.IsInt64()
 }
 
 // CoinsForMoney is how many coin units money buys at usdPrice, after the
@@ -81,7 +89,10 @@ func CoinsForMoney(money int64, usdPrice *big.Rat) (int64, error) {
 	}
 
 	kept := new(big.Rat).Mul(big.NewRat(money, 1), big.NewRat(cryptoKeptPerMille, 1000))
-	units := floorRat(new(big.Rat).Quo(kept, centsPerUnit(usdPrice)))
+	units, fits := floorRat(new(big.Rat).Quo(kept, moneyPerUnit(usdPrice)))
+	if (!fits) {
+		return 0, ErrBadCryptoAmount
+	}
 	if (units < 1) {
 		return 0, ErrTooSmallTrade
 	}
@@ -96,14 +107,14 @@ func MoneyForCoins(units int64, usdPrice *big.Rat) (int64, error) {
 		return 0, ErrBadCryptoAmount
 	}
 
-	value := new(big.Rat).Mul(big.NewRat(units, 1), centsPerUnit(usdPrice))
+	value := new(big.Rat).Mul(big.NewRat(units, 1), moneyPerUnit(usdPrice))
 	value.Mul(value, big.NewRat(cryptoKeptPerMille, 1000))
-	money := floorRat(value)
+	money, fits := floorRat(value)
+	if (!fits || money > maxCryptoMoney) {
+		return 0, ErrBadCryptoAmount
+	}
 	if (money < 1) {
 		return 0, ErrTooSmallTrade
-	}
-	if (money > maxCryptoMoney) {
-		return 0, ErrBadCryptoAmount
 	}
 
 	return money, nil
@@ -112,7 +123,12 @@ func MoneyForCoins(units int64, usdPrice *big.Rat) (int64, error) {
 // MarketValue is what units are worth at usdPrice before any fee, rounded
 // down — for showing holdings, not for trading.
 func MarketValue(units int64, usdPrice *big.Rat) int64 {
-	return floorRat(new(big.Rat).Mul(big.NewRat(units, 1), centsPerUnit(usdPrice)))
+	value, fits := floorRat(new(big.Rat).Mul(big.NewRat(units, 1), moneyPerUnit(usdPrice)))
+	if (!fits) {
+		return math.MaxInt64
+	}
+
+	return value
 }
 
 // ParseCoinAmount parses a coin amount typed by a player ("0.0005",

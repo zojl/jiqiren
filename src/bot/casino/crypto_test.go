@@ -27,38 +27,42 @@ func TestParseUSDPrice(t *testing.T) {
 }
 
 func TestCoinsForMoney(t *testing.T) {
-	// $49 696.04 per BTC: 10 000 money = $100, minus 0.5% = $99.50 →
-	// 99.5 / 49696.04 BTC = 0.00200217… → 200 217 units, rounded down.
+	// $49 696.04 per BTC: 10 000 money = $10 000, minus 0.5% = $9 950 →
+	// 9950 / 49696.04 BTC = 0.20021716… → 20 021 716 units, rounded down.
 	units, err := CoinsForMoney(10000, mustPrice(t, "49696.04"))
-	if (err != nil || units != 200217) {
+	if (err != nil || units != 20021716) {
 		t.Fatalf("units = %d, err = %v", units, err)
 	}
 
-	// TON at $0.6775: 100 money = $1 → $0.995 → 1.46863468… TON.
+	// TON at $0.6775: 100 money = $100 → $99.50 → 146.86346863… TON.
 	units, err = CoinsForMoney(100, mustPrice(t, "0.6775"))
-	if (err != nil || units != 146863468) {
+	if (err != nil || units != 14686346863) {
 		t.Fatalf("TON units = %d, err = %v", units, err)
 	}
 
 	if _, err := CoinsForMoney(0, mustPrice(t, "1")); (err == nil) {
 		t.Fatal("zero money accepted")
 	}
-	// 1 money at $10 000 000 per coin buys less than one unit.
-	if _, err := CoinsForMoney(1, mustPrice(t, "10000000")); (err != ErrTooSmallTrade) {
+	// 1 money at $1 000 000 000 per coin buys less than one unit.
+	if _, err := CoinsForMoney(1, mustPrice(t, "1000000000")); (err != ErrTooSmallTrade) {
 		t.Fatalf("err = %v, want ErrTooSmallTrade", err)
+	}
+	// So many units they wouldn't fit an int64: refused, not wrapped.
+	if _, err := CoinsForMoney(maxCryptoMoney, mustPrice(t, "0.0001")); (err != ErrBadCryptoAmount) {
+		t.Fatalf("overflowing buy: err = %v, want ErrBadCryptoAmount", err)
 	}
 }
 
 func TestMoneyForCoins(t *testing.T) {
-	// 0.002 BTC at $49 696.04 = $99.39208, minus 0.5% = $98.8951196 → 9889 money.
-	money, err := MoneyForCoins(200000, mustPrice(t, "49696.04"))
-	if (err != nil || money != 9889) {
+	// 0.02 BTC at $49 696.04 = $993.9208, minus 0.5% = $988.951196 → 988 money.
+	money, err := MoneyForCoins(2000000, mustPrice(t, "49696.04"))
+	if (err != nil || money != 988) {
 		t.Fatalf("money = %d, err = %v", money, err)
 	}
 	if _, err := MoneyForCoins(1, mustPrice(t, "0.6775")); (err != ErrTooSmallTrade) {
 		t.Fatalf("err = %v, want ErrTooSmallTrade", err)
 	}
-	if (MarketValue(200000, mustPrice(t, "49696.04")) != 9939) {
+	if (MarketValue(2000000, mustPrice(t, "49696.04")) != 993) {
 		t.Fatal("market value")
 	}
 }
