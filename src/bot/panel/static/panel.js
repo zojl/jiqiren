@@ -2900,3 +2900,543 @@ function casinoSha256Hex(text) {
     }
   }, 5000);
 })();
+
+// Bingo: cards, balls rolling out one by one, and the in-browser game
+// verifier. The server plays the whole game at once; the page only shows
+// it ball by ball.
+(function () {
+  var root = document.querySelector("[data-bingo]");
+  if (!root) {
+    return;
+  }
+
+  var PAYOUTS = JSON.parse(root.getAttribute("data-payouts")); // [lines, multiplier], ascending
+  var LETTERS = "BINGO";
+  var FREE = 12;
+  var LINES = [];
+  (function () {
+    var r, c, line;
+    for (r = 0; r < 5; r++) {
+      line = [];
+      for (c = 0; c < 5; c++) {
+        line.push(r * 5 + c);
+      }
+      LINES.push(line);
+    }
+    for (c = 0; c < 5; c++) {
+      line = [];
+      for (r = 0; r < 5; r++) {
+        line.push(r * 5 + c);
+      }
+      LINES.push(line);
+    }
+    LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+  })();
+  var STEP_MS = 110; // between balls
+  var TEASE_MS = 380; // …while some card is one number away from a line
+
+  var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
+  var seedHash = root.getAttribute("data-seed-hash");
+  var count = 1;
+  var busy = false;
+  var skipping = false;
+  var customClientSeed = false;
+  var cards = []; // on screen: { el, cells: [25 elements], numbers: [25], marked: [25 bools], lines: {index: true} }
+
+  var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
+  var priceInput = root.querySelector('input[name="price"]');
+  var clientSeedInput = root.querySelector('input[name="clientSeed"]');
+  var playButton = root.querySelector('[data-action="play"]');
+  var skipButton = root.querySelector('[data-action="skip"]');
+
+  function price() {
+    var value = parseInt(priceInput.value, 10);
+    return value >= 1 ? value : 0;
+  }
+
+  function multiplier(lines) {
+    var result = 0;
+    PAYOUTS.forEach(function (row) {
+      if (lines >= row[0]) {
+        result = row[1];
+      }
+    });
+    return result;
+  }
+
+  function ballLabel(number) {
+    return LETTERS.charAt(Math.floor((number - 1) / 15)) + number;
+  }
+
+  function renderControls() {
+    field("total").textContent = casinoGroupThousands(price() * count);
+    playButton.disabled = busy || price() === 0;
+    skipButton.hidden = !busy || skipping;
+    root.querySelectorAll(".bingo-count").forEach(function (button) {
+      button.classList.toggle("selected", parseInt(button.getAttribute("data-count"), 10) === count);
+      button.disabled = busy;
+    });
+  }
+
+  // --- cards ---
+
+  // layout puts the cards on screen: numbers (25 each) or null for a
+  // blank card.
+  function layout(cardNumbers) {
+    var container = field("cards");
+    container.textContent = "";
+    container.classList.toggle("bingo-many", cardNumbers.length > 2);
+    cards = cardNumbers.map(function (numbers) {
+      var card = { el: document.createElement("div"), cells: [], numbers: numbers, marked: [], lines: {} };
+      card.el.className = "bingo-card";
+      var grid = document.createElement("div");
+      grid.className = "bingo-grid";
+      LETTERS.split("").forEach(function (letter) {
+        var head = document.createElement("div");
+        head.className = "bingo-head";
+        head.textContent = letter;
+        grid.appendChild(head);
+      });
+      for (var i = 0; i < 25; i++) {
+        var cell = document.createElement("div");
+        cell.className = "bingo-cell";
+        if (i === FREE) {
+          cell.textContent = "★";
+          cell.classList.add("bingo-free", "bingo-marked");
+        } else {
+          cell.textContent = numbers ? numbers[i] : "";
+        }
+        grid.appendChild(cell);
+        card.cells.push(cell);
+        card.marked.push(i === FREE);
+      }
+      card.el.appendChild(grid);
+      container.appendChild(card.el);
+      return card;
+    });
+  }
+
+  // mark marks number on every card; returns whether a line was completed.
+  function mark(number, animate) {
+    var completed = false;
+    cards.forEach(function (card) {
+      if (!card.numbers) {
+        return;
+      }
+      var index = card.numbers.indexOf(number);
+      if (index < 0 || index === FREE) {
+        return;
+      }
+      card.marked[index] = true;
+      card.cells[index].classList.add("bingo-marked");
+      if (animate) {
+        card.cells[index].classList.add("bingo-pop");
+      }
+      LINES.forEach(function (line, lineIndex) {
+        if (card.lines[lineIndex] || !line.every(function (i) { return card.marked[i]; })) {
+          return;
+        }
+        card.lines[lineIndex] = true;
+        completed = true;
+        line.forEach(function (i) { card.cells[i].classList.add("bingo-line"); });
+      });
+    });
+    return completed;
+  }
+
+  // markNear highlights every cell that alone stands between a card and
+  // a new line; returns whether there is one.
+  function markNear() {
+    var any = false;
+    cards.forEach(function (card) {
+      card.cells.forEach(function (cell) { cell.classList.remove("bingo-near"); });
+      if (!card.numbers) {
+        return;
+      }
+      LINES.forEach(function (line, lineIndex) {
+        if (card.lines[lineIndex]) {
+          return;
+        }
+        var missing = line.filter(function (i) { return !card.marked[i]; });
+        if (missing.length === 1) {
+          card.cells[missing[0]].classList.add("bingo-near");
+          any = true;
+        }
+      });
+    });
+    return any;
+  }
+
+  function showBall(number) {
+    var ball = field("ball");
+    ball.textContent = number ? ballLabel(number) : "?";
+    ball.classList.remove("bingo-roll");
+    if (number) {
+      ball.offsetWidth; // restart the animation
+      ball.classList.add("bingo-roll");
+    }
+  }
+
+  function addChip(number) {
+    var chip = document.createElement("span");
+    chip.className = "bingo-chip";
+    chip.textContent = number;
+    field("drawn").appendChild(chip);
+  }
+
+  function clearDraw() {
+    field("drawn").textContent = "";
+    field("counter").textContent = "0";
+    showBall(0);
+  }
+
+  // showGame puts a finished game on screen at once.
+  function showGame(game) {
+    layout(game.cards);
+    clearDraw();
+    game.balls.forEach(function (number) {
+      addChip(number);
+      mark(number, false);
+    });
+    markNear();
+    root.querySelectorAll(".bingo-near").forEach(function (cell) { cell.classList.remove("bingo-near"); });
+    field("counter").textContent = game.balls.length;
+    showBall(game.balls[game.balls.length - 1]);
+  }
+
+  function resultText(game) {
+    var counts = game.lines.map(function (lines) { return lines.length; });
+    var total = counts.reduce(function (a, b) { return a + b; }, 0);
+    var label = total === 0 ? "без линий" : (counts.length > 1 ? "линии " + counts.join(" · ") : total + " " + linesWord(total));
+    return label + (game.payoutRaw > 0 ? " — +" + casinoGroupThousands(game.payoutRaw) + "💵" : "");
+  }
+
+  function linesWord(n) {
+    var mod10 = n % 10, mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) {
+      return "линия";
+    }
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      return "линии";
+    }
+    return "линий";
+  }
+
+  // --- a game ---
+
+  function animate(json) {
+    var game = json.game;
+    layout(game.cards);
+    clearDraw();
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var i = 0;
+
+    function step() {
+      if (skipping || reduceMotion) {
+        while (i < game.balls.length) {
+          addChip(game.balls[i]);
+          mark(game.balls[i], false);
+          i++;
+        }
+        showBall(game.balls[game.balls.length - 1]);
+        field("counter").textContent = game.balls.length;
+        finish(json);
+        return;
+      }
+      var number = game.balls[i++];
+      showBall(number);
+      addChip(number);
+      mark(number, true);
+      field("counter").textContent = i;
+      var near = markNear();
+      if (i >= game.balls.length) {
+        finish(json);
+        return;
+      }
+      setTimeout(step, near ? TEASE_MS : STEP_MS);
+    }
+    setTimeout(step, STEP_MS);
+  }
+
+  function finish(json) {
+    root.querySelectorAll(".bingo-near").forEach(function (cell) { cell.classList.remove("bingo-near"); });
+    var game = json.game;
+    var result = field("result");
+    result.textContent = resultText(game);
+    result.className = "slots-result " + (game.isWin ? "casino-credit" : "casino-debit");
+    cards.forEach(function (card, index) {
+      card.el.classList.toggle("bingo-card-win", multiplier(game.lines[index].length) > 0);
+    });
+
+    balance = json.balanceRaw;
+    casinoShowBalance(root, balance, game.isWin ? "win" : "loss");
+    field("history").insertBefore(gameRow(game), field("history").firstChild);
+    root.querySelector(".roulette-history-empty").hidden = true;
+    busy = false;
+    skipping = false;
+    renderControls();
+  }
+
+  function gameRow(game) {
+    var row = document.createElement("tr");
+    row.setAttribute("data-game-id", game.id);
+    row.setAttribute("data-server-seed", game.serverSeed);
+    row.setAttribute("data-server-seed-hash", game.serverSeedHash);
+    row.setAttribute("data-client-seed", game.clientSeed);
+    row.setAttribute("data-count", game.count);
+    row.setAttribute("data-balls", game.storedBalls);
+    row.setAttribute("data-lines", game.storedLines);
+
+    var cell = function (className) {
+      var td = document.createElement("td");
+      if (className) {
+        td.className = className;
+      }
+      row.appendChild(td);
+      return td;
+    };
+    cell().textContent = game.date;
+    cell().textContent = game.lineCounts;
+    cell().textContent = game.stake;
+    cell().textContent = game.payout;
+    cell(game.isWin ? "casino-credit" : "casino-debit").textContent = game.net;
+    var verify = document.createElement("button");
+    verify.type = "button";
+    verify.className = "link bingo-verify-game";
+    verify.textContent = "проверить";
+    cell().appendChild(verify);
+
+    return row;
+  }
+
+  priceInput.addEventListener("input", renderControls);
+  root.querySelectorAll(".bingo-count").forEach(function (button) {
+    button.addEventListener("click", function () {
+      if (!busy) {
+        count = parseInt(button.getAttribute("data-count"), 10);
+        var blanks = [];
+        for (var i = 0; i < count; i++) {
+          blanks.push(null);
+        }
+        layout(blanks);
+        clearDraw();
+        field("result").textContent = "";
+        renderControls();
+      }
+    });
+  });
+
+  skipButton.addEventListener("click", function () {
+    skipping = true;
+    renderControls();
+  });
+
+  playButton.addEventListener("click", function () {
+    var cost = price() * count;
+    if (busy || cost === 0) {
+      return;
+    }
+    if (cost > balance) {
+      showErrorPopup("Не хватает денег на балансе");
+      return;
+    }
+
+    busy = true;
+    skipping = false;
+    renderControls();
+    casinoShowBalance(root, balance - cost);
+    field("result").textContent = "";
+
+    fetch(root.getAttribute("data-play-url"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seedHash: seedHash, clientSeed: clientSeedInput.value, price: price(), count: count })
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (json.nextSeedHash) {
+          seedHash = json.nextSeedHash;
+          field("seedHash").textContent = seedHash;
+        }
+        if (json.error) {
+          throw new Error(json.error);
+        }
+        if (!customClientSeed) {
+          clientSeedInput.value = casinoRandomClientSeed();
+        }
+        animate(json);
+      })
+      .catch(function (error) {
+        busy = false;
+        casinoShowBalance(root, balance);
+        renderControls();
+        showErrorPopup(error && error.message ? error.message : "Не удалось сыграть");
+      });
+  });
+
+  clientSeedInput.value = casinoRandomClientSeed();
+  clientSeedInput.addEventListener("input", function () {
+    customClientSeed = true;
+  });
+  root.querySelector('[data-action="new-client-seed"]').addEventListener("click", function () {
+    clientSeedInput.value = casinoRandomClientSeed();
+    customClientSeed = false;
+  });
+
+  // --- verifier: the same algorithm as casino/bingo.go ---
+
+  function stream(serverSeed, label) {
+    var block = 0, view = null, offset = 0;
+    function next() {
+      if (view && offset + 4 <= view.byteLength) {
+        var value = view.getUint32(offset);
+        offset += 4;
+        return Promise.resolve(value);
+      }
+      return casinoHmac(serverSeed, label + ":" + (block++)).then(function (digest) {
+        view = digest;
+        offset = 0;
+        return next();
+      });
+    }
+    function below(n) {
+      var acceptBelow = Math.floor(4294967296 / n) * n;
+      return next().then(function (value) {
+        return value < acceptBelow ? value % n : below(n);
+      });
+    }
+    return below;
+  }
+
+  // shuffle picks picks numbers of pool by a partial Fisher–Yates,
+  // reading below; resolves to them in order.
+  function shuffle(below, pool, picks) {
+    var chain = Promise.resolve();
+    for (var p = 0; p < picks; p++) {
+      (function (i) {
+        chain = chain.then(function () { return below(pool.length - i); }).then(function (offset) {
+          var j = i + offset, swap = pool[i];
+          pool[i] = pool[j];
+          pool[j] = swap;
+        });
+      })(p);
+    }
+    return chain.then(function () { return pool.slice(0, picks); });
+  }
+
+  function computeBalls(serverSeed, clientSeed, draws) {
+    var pool = [];
+    for (var n = 1; n <= 75; n++) {
+      pool.push(n);
+    }
+    return shuffle(stream(serverSeed, clientSeed + ":balls"), pool, draws);
+  }
+
+  function computeCard(serverSeed, clientSeed, index) {
+    var below = stream(serverSeed, clientSeed + ":card:" + index);
+    var cells = [];
+    var chain = Promise.resolve();
+    for (var c = 0; c < 5; c++) {
+      (function (column) {
+        chain = chain.then(function () {
+          var pool = [];
+          for (var n = 1; n <= 15; n++) {
+            pool.push(column * 15 + n);
+          }
+          return shuffle(below, pool, 5);
+        }).then(function (picks) {
+          picks.forEach(function (number, row) { cells[row * 5 + column] = number; });
+        });
+      })(c);
+    }
+    return chain.then(function () {
+      cells[FREE] = 0;
+      return cells;
+    });
+  }
+
+  function countLines(cells, balls) {
+    var drawn = { 0: true };
+    balls.forEach(function (ball) { drawn[ball] = true; });
+    return LINES.filter(function (line) {
+      return line.every(function (i) { return drawn[cells[i]]; });
+    }).length;
+  }
+
+  var verifyInputs = {
+    serverSeed: root.querySelector('input[name="verifyServerSeed"]'),
+    serverSeedHash: root.querySelector('input[name="verifyServerSeedHash"]'),
+    clientSeed: root.querySelector('input[name="verifyClientSeed"]'),
+    count: root.querySelector('input[name="verifyCount"]')
+  };
+  var expected = null; // { balls, lines } as stored, when checking a game from the history
+
+  function verify() {
+    var out = field("verifyResult");
+    if (!window.crypto || !crypto.subtle) {
+      out.textContent = "Проверка в браузере работает только по https";
+      return;
+    }
+
+    var serverSeed = verifyInputs.serverSeed.value;
+    var clientSeed = verifyInputs.clientSeed.value;
+    var cardCount = Math.min(4, Math.max(1, parseInt(verifyInputs.count.value, 10) || 1));
+    var draws = parseInt(root.getAttribute("data-draws"), 10);
+    var expectedHash = verifyInputs.serverSeedHash.value.trim().toLowerCase();
+
+    var cardPromises = [];
+    for (var i = 0; i < cardCount; i++) {
+      cardPromises.push(computeCard(serverSeed, clientSeed, i));
+    }
+    Promise.all([casinoSha256Hex(serverSeed), computeBalls(serverSeed, clientSeed, draws), Promise.all(cardPromises)]).then(function (results) {
+      var balls = results[1];
+      var lineCounts = results[2].map(function (cells) { return countLines(cells, balls); });
+      var total = lineCounts.reduce(function (sum, lines) { return sum + multiplier(lines); }, 0);
+      var hashOk = results[0] === expectedHash;
+      var ballsOk = !expected || balls.join(",") === expected.balls;
+      var linesOk = !expected || lineCounts.join(",") === expected.lines;
+      out.textContent =
+        (hashOk ? "✅ хеш совпал" : "❌ хеш не совпал: " + results[0]) +
+        " · шары " + balls.join(" ") + (expected ? (ballsOk ? " ✅" : " ❌") : "") +
+        " · линии " + lineCounts.join(" · ") + (expected ? (linesOk ? " ✅" : " ❌") : "") +
+        " · выплата ×" + total + " от цены карточки";
+      out.className = "roulette-verify-result " + (hashOk && ballsOk && linesOk ? "casino-credit" : "casino-debit");
+    });
+  }
+
+  root.querySelector('[data-action="verify"]').addEventListener("click", function () {
+    expected = null;
+    verify();
+  });
+
+  field("history").addEventListener("click", function (event) {
+    var button = event.target.closest(".bingo-verify-game");
+    if (!button) {
+      return;
+    }
+    var row = button.closest("tr");
+    verifyInputs.serverSeed.value = row.getAttribute("data-server-seed");
+    verifyInputs.serverSeedHash.value = row.getAttribute("data-server-seed-hash");
+    verifyInputs.clientSeed.value = row.getAttribute("data-client-seed");
+    verifyInputs.count.value = row.getAttribute("data-count");
+    expected = { balls: row.getAttribute("data-balls"), lines: row.getAttribute("data-lines") };
+    var details = root.querySelector(".roulette-fairness");
+    details.open = true;
+    details.scrollIntoView({ behavior: "smooth", block: "start" });
+    verify();
+  });
+
+  // Until the first game, show the latest one.
+  var latest = JSON.parse(root.querySelector("[data-bingo-latest]").textContent || "null");
+  if (latest) {
+    count = latest.count;
+    showGame(latest);
+    cards.forEach(function (card, index) {
+      card.el.classList.toggle("bingo-card-win", multiplier(latest.lines[index].length) > 0);
+    });
+  } else {
+    layout([null]);
+  }
+  renderControls();
+})();

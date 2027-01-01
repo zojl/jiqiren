@@ -23,6 +23,7 @@ const (
 	rouletteSeedsTable = "casino_roulette_seeds"
 	slotsSeedsTable = "casino_slots_seeds"
 	lotterySeedsTable = "casino_lottery_seeds"
+	bingoSeedsTable = "casino_bingo_seeds"
 )
 
 // ErrSeedChanged — the bet names a server seed hash that isn't the

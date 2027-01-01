@@ -6,6 +6,7 @@
   <a href="/panel/casino/roulette"{{if eq .Active "roulette"}} class="active"{{end}}>рулетка</a>
   <a href="/panel/casino/slots"{{if eq .Active "slots"}} class="active"{{end}}>слоты</a>
   <a href="/panel/casino/lottery"{{if eq .Active "lottery"}} class="active"{{end}}>лотерея</a>
+  <a href="/panel/casino/bingo"{{if eq .Active "bingo"}} class="active"{{end}}>бинго</a>
   <a href="/panel/casino/crypto"{{if eq .Active "crypto"}} class="active"{{end}}>крипта</a>
   <a href="/panel/casino/top"{{if eq .Active "top"}} class="active"{{end}}>топ</a>
 </nav>
@@ -511,4 +512,117 @@ def ticket(s, c, i=0):  # i — билет в покупке
   </div>
   <p class="hint roulette-history-empty"{{if .Trades}} hidden{{end}}>Сделок пока нет.</p>
 </div>
+{{end}}
+
+{{define "casino_bingo"}}
+{{template "casino_tabs" .Tabs}}
+{{template "casino_welcome" .WelcomeBonus}}
+
+<div class="bingo" data-bingo data-play-url="/panel/casino/bingo/play" data-draws="{{.Draws}}" data-seed-hash="{{.SeedHash}}" data-balance="{{.BalanceRaw}}" data-payouts="{{.PayoutsJson}}">
+  <script type="application/json" data-bingo-latest>{{.LatestJson}}</script>
+  <dl class="budget casino-balance">
+    <div class="budget-row"><dt>баланс</dt><dd><span data-field="balance">{{.Balance}}</span>💵</dd></div>
+  </dl>
+
+  <div class="bingo-machine">
+    <div class="bingo-draw">
+      <div class="bingo-ball bingo-ball-current" data-field="ball" aria-live="off">?</div>
+      <div class="bingo-drawn" data-field="drawn" aria-label="выпавшие шары"></div>
+      <div class="hint bingo-counter"><span data-field="counter">0</span> / {{.Draws}}</div>
+    </div>
+    <div class="bingo-cards" data-field="cards"></div>
+    <div class="slots-result" data-field="result" aria-live="polite"></div>
+
+    <div class="roulette-actions">
+      <label class="hint">цена карточки <input type="number" name="price" min="1" step="1" value="10" inputmode="numeric"></label>
+      <span class="lottery-counts" role="group" aria-label="сколько карточек">{{range .Counts}}<button type="button" class="btn bingo-count{{if eq . 1}} selected{{end}}" data-count="{{.}}">{{.}}</button>{{end}}</span>
+      <span class="hint">итого: <span data-field="total">10</span>💵</span>
+      <button type="button" class="btn roulette-spin" data-action="play">играть</button>
+      <button type="button" class="btn" data-action="skip" hidden>быстрее</button>
+    </div>
+  </div>
+
+  <p class="hint slots-paytable">Выпадает {{.Draws}} шаров из 75, центр свободен. Линии — строки, столбцы и диагонали: {{range $i, $p := .Payouts}}{{if $i}} · {{end}}<span class="nowrap" title="{{$p.Chance}}">{{$p.Lines}} — ×{{$p.Multiplier}}</span>{{end}}.</p>
+
+  <details class="roulette-fairness">
+    <summary>🔐 проверка честности</summary>
+    <p class="hint">До игры виден хеш серверного сида, после — сам сид. Шары — из <code>HMAC-SHA256(серверный сид, client seed + ":balls:0")</code>, <code>":balls:1"</code>…: перестановкой Фишера — Йетса выбираются {{.Draws}} чисел из 1–75 по порядку выпадения. Карточка № i в покупке (с нуля) — из <code>":card:i:0"</code>, <code>":card:i:1"</code>…: в каждом столбце B I N G O по 5 чисел из своих 15 (1–15, 16–30…), сверху вниз; центр свободен. Шансы: {{range $i, $p := .Payouts}}{{if $i}} · {{end}}<span class="nowrap">{{$p.Lines}} — {{$p.Chance}}</span>{{end}}; отдача ≈ 96,1%.</p>
+
+    <dl class="budget">
+      <div class="budget-row"><dt>хеш следующего сида</dt><dd><code class="roulette-hash" data-field="seedHash">{{.SeedHash}}</code></dd></div>
+    </dl>
+    <p>
+      <label class="hint">ваш client seed <input type="text" name="clientSeed" maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <button type="button" class="btn" data-action="new-client-seed">случайный</button>
+    </p>
+
+    <h3>проверить игру</h3>
+    <div class="roulette-verifier">
+      <label class="hint">серверный сид <input type="text" name="verifyServerSeed" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">хеш до игры <input type="text" name="verifyServerSeedHash" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">client seed <input type="text" name="verifyClientSeed" autocomplete="off" spellcheck="false"></label>
+      <label class="hint">карточек (1–4) <input type="number" name="verifyCount" min="1" max="4" value="1"></label>
+      <button type="button" class="btn" data-action="verify">проверить</button>
+      <div class="roulette-verify-result" data-field="verifyResult" aria-live="polite"></div>
+    </div>
+    <p class="hint">То же на Python:</p>
+<pre class="roulette-code">import hmac, hashlib
+def stream(s, msg):
+    block = 0
+    while True:
+        d = hmac.new(s.encode(), msg(block).encode(), hashlib.sha256).digest()
+        for i in range(0, 32, 4):
+            yield int.from_bytes(d[i:i+4], "big")
+        block += 1
+def below(it, n):
+    while True:
+        v = next(it)
+        if v &lt; (2**32 // n) * n:
+            return v % n
+def balls(s, c):
+    it = stream(s, lambda b: f"{c}:balls:{b}")
+    pool = list(range(1, 76))
+    for i in range({{.Draws}}):
+        j = i + below(it, 75 - i)
+        pool[i], pool[j] = pool[j], pool[i]
+    return pool[:{{.Draws}}]
+def card(s, c, i):  # i — карточка в покупке
+    it = stream(s, lambda b: f"{c}:card:{i}:{b}")
+    cells = [0] * 25
+    for col in range(5):
+        pool = list(range(col * 15 + 1, col * 15 + 16))
+        for row in range(5):
+            j = row + below(it, 15 - row)
+            pool[row], pool[j] = pool[j], pool[row]
+            cells[row * 5 + col] = pool[row]
+    cells[12] = 0  # свободный центр
+    return cells
+LINES = [[r*5+c for c in range(5)] for r in range(5)] + [[r*5+c for r in range(5)] for c in range(5)] + [[0,6,12,18,24], [4,8,12,16,20]]
+def lines(cells, drawn):
+    d = set(drawn) | {0}
+    return sum(all(cells[x] in d for x in l) for l in LINES)</pre>
+  </details>
+
+  <h2>последние игры</h2>
+  <div class="table-scroll">
+  <table class="list roulette-history">
+  <thead><tr><th>время (мск)</th><th>линии</th><th>ставка</th><th>выплата</th><th>итог</th><th></th></tr></thead>
+  <tbody data-field="history">
+  {{range .Games}}{{template "casino_bingo_game_row" .}}{{end}}
+  </tbody>
+  </table>
+  </div>
+  <p class="hint roulette-history-empty"{{if .Games}} hidden{{end}}>Игр пока нет.</p>
+</div>
+{{end}}
+
+{{define "casino_bingo_game_row"}}
+<tr data-game-id="{{.Id}}" data-server-seed="{{.ServerSeed}}" data-server-seed-hash="{{.ServerSeedHash}}" data-client-seed="{{.ClientSeed}}" data-count="{{.Count}}" data-balls="{{.StoredBalls}}" data-lines="{{.StoredLines}}">
+  <td>{{.Date}}</td>
+  <td>{{.LineCounts}}</td>
+  <td>{{.Stake}}</td>
+  <td>{{.Payout}}</td>
+  <td class="{{if .IsWin}}casino-credit{{else}}casino-debit{{end}}">{{.Net}}</td>
+  <td><button type="button" class="link bingo-verify-game">проверить</button></td>
+</tr>
 {{end}}

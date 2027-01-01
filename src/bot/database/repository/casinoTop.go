@@ -62,6 +62,7 @@ const (
 	CasinoGameRoulette = "roulette"
 	CasinoGameSlots = "slots"
 	CasinoGameLottery = "lottery"
+	CasinoGameBingo = "bingo"
 )
 
 type CasinoTopWin struct {
@@ -90,6 +91,9 @@ func FindTopCasinoWins(since time.Time, limit int) ([]CasinoTopWin, error) {
 			UNION ALL
 			SELECT user_id, '`+CasinoGameLottery+`', price, payout, created
 			FROM casino_lottery_tickets WHERE created >= ? AND payout > price
+			UNION ALL
+			SELECT user_id, '`+CasinoGameBingo+`', stake, payout, created
+			FROM casino_bingo_games WHERE created >= ? AND payout > stake
 		)
 		SELECT wins.user_id, wins.game, wins.stake, wins.payout, wins.payout - wins.stake AS net, wins.created,
 			`+latestPlayerColumns+`
@@ -97,7 +101,7 @@ func FindTopCasinoWins(since time.Time, limit int) ([]CasinoTopWin, error) {
 		`+latestPlayerJoin("wins.user_id")+`
 		ORDER BY net DESC, wins.created
 		LIMIT ?
-	`, since, since, since, limit).Scan(&rows).Error
+	`, since, since, since, since, limit).Scan(&rows).Error
 
 	return rows, err
 }

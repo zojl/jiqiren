@@ -218,6 +218,10 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 		return "лотерея: билет"
 	case model.CasinoKindLotteryWin:
 		return "лотерея: выигрыш"
+	case model.CasinoKindBingoBet:
+		return "бинго: карточки"
+	case model.CasinoKindBingoWin:
+		return "бинго: выигрыш"
 	}
 
 	if activity, ok := strings.CutPrefix(kind, model.CasinoKindActivity+":"); (ok) {

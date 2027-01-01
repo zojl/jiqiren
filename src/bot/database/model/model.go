@@ -35,6 +35,8 @@ func GetAllModels() []interface{} {
 		CasinoSlotsSpin{},
 		CasinoLotterySeed{},
 		CasinoLotteryTicket{},
+		CasinoBingoSeed{},
+		CasinoBingoGame{},
 		CasinoCryptoHolding{},
 		CasinoCryptoTrade{},
 		CasinoLeveragePosition{},

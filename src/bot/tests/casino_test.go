@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1474,4 +1475,95 @@ func TestFractionCasinoActivityIsStored(t *testing.T) {
 	if (err != nil || stored.CasinoDoubledActivity != "work") {
 		t.Fatalf("stored = %+v, err = %v", stored, err)
 	}
+}
+
+func TestBingoGameIsVerifiableAndSettled(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, err := repository.PendingBingoSeedHash(user.Id)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	lotteryHash, _ := repository.PendingLotterySeedHash(user.Id)
+	if (lotteryHash == shown) {
+		t.Fatal("bingo must have its own seed")
+	}
+
+	result, err := repository.PlayBingo(user.Id, shown, "my seed", 25, 3)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	game := result.Game
+	round := casino.PlayBingo(game.ServerSeed, "my seed", 3)
+	var payout int64
+	lines := []string{}
+	for i, cardLines := range round.Lines {
+		payout += round.Multipliers[i] * 25
+		lines = append(lines, strconv.Itoa(len(cardLines)))
+	}
+	if (casino.ServerSeedHash(game.ServerSeed) != shown || game.Lines != strings.Join(lines, ",") || game.Stake != 75 || game.Payout != payout) {
+		t.Fatalf("game = %+v, want payout %d and lines %v", game, payout, lines)
+	}
+	if (!strings.HasPrefix(game.Balls, strconv.Itoa(round.Balls[0])+",") || strings.Count(game.Balls, ",") != casino.BingoDraws-1) {
+		t.Fatalf("balls = %q", game.Balls)
+	}
+	if (result.NextSeedHash == shown) {
+		t.Fatal("a game must replace the pending seed")
+	}
+	if after, _ := repository.PendingLotterySeedHash(user.Id); (after != lotteryHash) {
+		t.Fatal("bingo must not touch the lottery seed")
+	}
+	assertLedgerMatches(t, user, 1000-75+payout)
+
+	// The same hash again replays the game, charging nothing.
+	again, err := repository.PlayBingo(user.Id, shown, "my seed", 25, 3)
+	if (err != nil || !again.Replayed || again.Game.Id != game.Id) {
+		t.Fatalf("replay: %+v, %v", again, err)
+	}
+	assertLedgerMatches(t, user, 1000-75+payout)
+}
+
+func TestBingoRefusalKeepsTheSeed(t *testing.T) {
+	user := fundedUser(t, 99)
+	shown, _ := repository.PendingBingoSeedHash(user.Id)
+	// 4 × 25 = 100: more than the balance, though one card would fit.
+	if _, err := repository.PlayBingo(user.Id, shown, "seed", 25, 4); (!errors.Is(err, repository.ErrInsufficientFunds)) {
+		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+	if after, _ := repository.PendingBingoSeedHash(user.Id); (after != shown) {
+		t.Fatal("a refused game must not replace the seed")
+	}
+	if _, err := repository.PlayBingo(user.Id, strings.Repeat("0", 64), "seed", 1, 1); (!errors.Is(err, repository.ErrSeedChanged)) {
+		t.Fatalf("stale hash: err = %v", err)
+	}
+	if _, err := repository.PlayBingo(user.Id, shown, "seed", 1, 5); (err == nil) {
+		t.Fatal("five cards accepted")
+	}
+	games, _ := repository.FindBingoGames(user.Id, 10)
+	if (len(games) != 0) {
+		t.Fatalf("%d games stored", len(games))
+	}
+	assertLedgerMatches(t, user, 99)
+}
+
+func TestConcurrentRepeatedBingoIsPlayedOnce(t *testing.T) {
+	user := fundedUser(t, 1000)
+	shown, _ := repository.PendingBingoSeedHash(user.Id)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := repository.PlayBingo(user.Id, shown, "seed", 50, 2); (err != nil) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	games, _ := repository.FindBingoGames(user.Id, 10)
+	if (len(games) != 1) {
+		t.Fatalf("%d stored games, want 1", len(games))
+	}
+	assertLedgerMatches(t, user, 1000-100+games[0].Payout)
 }

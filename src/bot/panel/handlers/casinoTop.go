@@ -21,6 +21,7 @@ var casinoGameLabels = map[string]string{
 	repository.CasinoGameRoulette: "рулетка",
 	repository.CasinoGameSlots: "слоты",
 	repository.CasinoGameLottery: "лотерея",
+	repository.CasinoGameBingo: "бинго",
 }
 
 type casinoTopBalanceRow struct {

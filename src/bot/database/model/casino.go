@@ -227,3 +227,37 @@ type CasinoLeveragePosition struct {
 func (p CasinoLeveragePosition) Net() int64 {
 	return p.Payout - p.Margin - p.OpenFee
 }
+
+const (
+	CasinoKindBingoBet = "bingo_bet"
+	CasinoKindBingoWin = "bingo_win"
+)
+
+// CasinoBingoSeed is bingo's pending server seed.
+type CasinoBingoSeed struct {
+	UserId uint `gorm:"primaryKey;autoIncrement:false"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64"`
+	Created time.Time `gorm:"autoCreateTime"`
+}
+
+// CasinoBingoGame is one bingo purchase: Cards cards at Price each, all on
+// the same balls. Balls are in draw order ("12,5,…"); Lines is each
+// card's number of complete lines ("2,0,1"). The cards themselves follow
+// from the seeds (casino.BingoCardFor), so they aren't stored.
+type CasinoBingoGame struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_bingo_games_user_created,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	ServerSeed string `gorm:"not null;size:64"`
+	ServerSeedHash string `gorm:"not null;size:64;uniqueIndex"`
+	ClientSeed string `gorm:"not null;size:256"`
+	Cards int `gorm:"not null"`
+	Price int64 `gorm:"not null"`
+	Balls string `gorm:"not null;size:128"`
+	Lines string `gorm:"not null;size:32"`
+	Stake int64 `gorm:"not null"`
+	Payout int64 `gorm:"not null"`
+	Created time.Time `gorm:"autoCreateTime;index:idx_casino_bingo_games_user_created,priority:2"`
+}

@@ -133,6 +133,8 @@ h2 { font-size: 1em; margin-top: 32px; }
 }
 
 .btn:hover, summary.btn:hover { border-color: var(--accent); }
+/* .btn sets display, which would otherwise override the hidden attribute. */
+.btn[hidden] { display: none; }
 
 /* A .btn as a <summary> expands/collapses in place (disclosure triangle);
    as an <a> with .btn-nav it navigates to another page (trailing arrow) —
@@ -1400,3 +1402,82 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 .leverage table.roulette-history td { white-space: nowrap; }
 .leverage .leverage-costs { font-size: 0.8em; color: var(--dim); white-space: normal; min-width: 14em; }
 .crypto-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+
+/* Bingo */
+.bingo-machine { margin: 16px 0; }
+.bingo-draw { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.bingo-ball {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: bold;
+}
+.bingo-ball.bingo-roll { animation: bingo-roll 0.25s ease-out; }
+@keyframes bingo-roll {
+  from { transform: translateX(-24px) rotate(-180deg) scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.bingo-drawn { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 3px; min-height: 22px; }
+.bingo-chip {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  font-size: 0.75em;
+  color: var(--dim);
+}
+.bingo-counter { flex: none; }
+.bingo-cards { display: flex; flex-wrap: wrap; gap: 12px; --bingo-cell: 44px; }
+.bingo-cards.bingo-many { --bingo-cell: 36px; }
+.bingo-card { padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.bingo-card-win { border-color: var(--accent); }
+.bingo-grid { display: grid; grid-template-columns: repeat(5, var(--bingo-cell)); gap: 4px; }
+.bingo-head { text-align: center; color: var(--accent); font-weight: bold; }
+.bingo-cell {
+  height: var(--bingo-cell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: calc(var(--bingo-cell) * 0.38);
+}
+.bingo-cell.bingo-marked { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.bingo-cell.bingo-free { color: var(--accent); }
+.bingo-cell.bingo-line {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.bingo-cell.bingo-pop { animation: bingo-pop 0.3s ease-out; }
+@keyframes bingo-pop {
+  from { transform: scale(1.35); }
+  to { transform: none; }
+}
+/* One number away from a line: the missing cell pulses. */
+.bingo-cell.bingo-near {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  animation: lottery-pair 0.5s ease-in-out infinite alternate;
+}
+
+@media (max-width: 600px) {
+  .bingo-cards { --bingo-cell: 40px; gap: 8px; }
+  .bingo-cards.bingo-many { --bingo-cell: 27px; }
+  .bingo-card { padding: 6px; }
+  .bingo-grid { gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bingo-ball.bingo-roll, .bingo-cell.bingo-pop { animation: none; }
+  .bingo-cell.bingo-near { animation: none; box-shadow: inset 0 0 0 2px var(--warn); }
+}
