@@ -1,6 +1,10 @@
 package plain
 
-import "testing"
+import (
+	"testing"
+
+	"jiqiren/bot/database/model"
+)
 
 // Anonymized (see CLAUDE.md): nickname, experience and stats are made up.
 const lowLevelProfile = `⚡Testoviy Igrok (AH | 🈵Huǒqiáng)
@@ -58,5 +62,15 @@ func TestLeadAndWayTypes(t *testing.T) {
 		if got := getWayType(icon); (got != want) {
 			t.Errorf("getWayType(%q) = %d, want %d", icon, got, want)
 		}
+	}
+}
+
+func TestOverrideAppliesOnlyWithinItsFraction(t *testing.T) {
+	squad := &model.Team{Id: 7, FractionId: 1}
+	if (!overrideApplies(squad, &model.Fraction{Id: 1})) {
+		t.Fatal("an override onto the player's own fraction's squad must hold")
+	}
+	if (overrideApplies(squad, &model.Fraction{Id: 2})) {
+		t.Fatal("an override from the fraction the player has left must not")
 	}
 }
