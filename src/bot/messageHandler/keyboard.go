@@ -10,6 +10,7 @@ import (
 
 const profileButtonLabel = "🥷 Профиль"
 const webPanelButtonLabel = "🌐 Веб-панель"
+const casinoButtonLabel = "🎰 Казино"
 const inventoryStartButtonLabel = "🎒 Анализировать инвентарь"
 const inventoryFinishButtonLabel = "🏁 Завершить анализ"
 const inventoryApplyButtonLabel = "✅ Провести анализ"
@@ -23,8 +24,8 @@ func init() {
 // mainKeyboard is the private chat's input-area keyboard (not an inline
 // one under a message), always chosen by the sender's inventory analysis
 // state so every reply shows the right buttons:
-//   - no analysis: Профиль, Веб-панель, Анализировать инвентарь;
-//   - collecting:  Профиль, Веб-панель, Завершить анализ;
+//   - no analysis: Профиль, Веб-панель, Казино / Анализировать инвентарь;
+//   - collecting:  Профиль, Веб-панель, Казино / Завершить анализ;
 //   - confirming:  only Провести / Продолжить сбор / Отменить.
 //
 // Buttons are callback-type: a tap is routed by HandleMessageEvent through
@@ -50,6 +51,7 @@ func keyboardForDraft(draft *model.InventoryDraft) *object.MessagesKeyboard {
 	keyboard.AddRow()
 	keyboard.AddCallbackButton(profileButtonLabel, map[string]string{"cmd": "profile"}, object.Primary)
 	keyboard.AddCallbackButton(webPanelButtonLabel, map[string]string{"cmd": "login"}, object.Primary)
+	keyboard.AddCallbackButton(casinoButtonLabel, map[string]string{"cmd": "casino"}, object.Primary)
 
 	keyboard.AddRow()
 	if (draft != nil) {

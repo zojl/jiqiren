@@ -52,5 +52,7 @@ func HandleMessageEvent(eventObject events.MessageEventObject, vk *api.VK) {
 		command.Profile{Message: syntheticMessage, Vk: vk}.Handle()
 	case "login":
 		command.Login{Message: syntheticMessage, Vk: vk}.Handle()
+	case "casino":
+		command.Login{Message: syntheticMessage, Vk: vk, To: "casino"}.Handle()
 	}
 }

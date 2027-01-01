@@ -10,6 +10,7 @@ import (
 	"jiqiren/bot/database/model"
 	"jiqiren/bot/database/repository"
 	"jiqiren/bot/messageHandler/reply"
+	"jiqiren/bot/panel/auth"
 
 	"github.com/SevereCloud/vksdk/v2/api"
 	"github.com/SevereCloud/vksdk/v2/events"
@@ -22,6 +23,9 @@ const loginCodeLifetime = 3 * time.Minute
 type Login struct {
 	Message *events.MessageNewObject
 	Vk *api.VK
+	// To: where the link lands after logging in — "" for the panel's start
+	// page, or a destination auth.LoginDestination knows ("casino").
+	To string
 }
 
 func (params Login) Handle() {
@@ -39,7 +43,9 @@ func (params Login) Handle() {
 	isManager := managerErr == nil
 
 	user := repository.FindOneUserByVkId(int(vkId))
-	if (!isManager && (user == nil || !repository.UserHasProfiles(user.Id))) {
+	// The casino is for players only: it needs a profile even from a manager.
+	needsProfile := !isManager || params.To == "casino"
+	if (needsProfile && (user == nil || !repository.UserHasProfiles(user.Id))) {
 		replyParams.Reply("Сначала отправьте боту свой профиль / 请先向机器人发送您的个人资料")
 		return
 	}
@@ -64,10 +70,22 @@ func (params Login) Handle() {
 		audit.Record(manager.FractionId, manager.Id, model.AuditActionLoginRequest, "запрошена ссылка для входа")
 	}
 
-	replyParams.Reply(fmt.Sprintf(
-		"https://jiqiren.huoqiang.ltd/?login=%s\n\nСсылка одноразовая и действует %d мин.",
-		code, int(loginCodeLifetime.Minutes()),
-	))
+	replyParams.Reply(loginReply(code, params.To))
+}
+
+// loginReply is the message with the login link, leading to destination
+// to ("" — the panel's start page).
+func loginReply(code string, to string) string {
+	link := "https://jiqiren.huoqiang.ltd/?login=" + code
+	title := ""
+	if (auth.IsLoginDestination(to)) {
+		link += "&to=" + to
+		if (to == "casino") {
+			title = "🎰 Казино: "
+		}
+	}
+
+	return fmt.Sprintf("%s%s\n\nСсылка одноразовая и действует %d мин.", title, link, int(loginCodeLifetime.Minutes()))
 }
 
 // generateLoginCode draws each character uniformly — a plain `byte % 36`

@@ -29,3 +29,18 @@ func TestGenerateLoginCode(t *testing.T) {
 		seen[code] = true
 	}
 }
+
+func TestLoginReply(t *testing.T) {
+	panel := loginReply("ABCD1234", "")
+	if (!strings.HasPrefix(panel, "https://jiqiren.huoqiang.ltd/?login=ABCD1234\n")) {
+		t.Fatalf("panel link: %q", panel)
+	}
+	casino := loginReply("ABCD1234", "casino")
+	if (!strings.HasPrefix(casino, "🎰 Казино: https://jiqiren.huoqiang.ltd/?login=ABCD1234&to=casino\n")) {
+		t.Fatalf("casino link: %q", casino)
+	}
+	// An unknown destination never ends up in the link.
+	if (strings.Contains(loginReply("ABCD1234", "https://evil.example"), "evil")) {
+		t.Fatal("unknown destination in the link")
+	}
+}
