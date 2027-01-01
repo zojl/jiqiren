@@ -36,15 +36,21 @@ type leveragePositionView struct {
 	Current string `json:"current,omitempty"`
 	Liquidation string `json:"liquidation,omitempty"`
 	LiquidationUSD float64 `json:"liquidationUsd,omitempty"`
-	// PnL: equity − margin for an open position (what closing now would
-	// make or lose, fees included), Net for a closed one.
+	// PnL: what the position makes or loses against everything put in
+	// (margin and the opening fee) — for an open one if closed now, all
+	// fees and funding included; Net for a closed one. The same figure
+	// either way, so closing doesn't change it.
 	PnL string `json:"pnl"`
 	PnLPercent string `json:"pnlPercent"`
 	IsProfit bool `json:"isProfit"`
-	// What closing an open position costs: the closing fee and the funding
-	// run up so far (both already counted in PnL).
+	// What an open position's PnL and Payout already take into account:
+	// the opening fee (paid), the closing fee and the funding so far.
+	OpenFee string `json:"openFee,omitempty"`
 	CloseFee string `json:"closeFee,omitempty"`
 	Funding string `json:"funding,omitempty"`
+	// Payout: for an open position, what closing now would pay into the
+	// balance — net of the closing fee and funding; for a closed one,
+	// what it paid.
 	// Closed positions.
 	Status string `json:"status,omitempty"`
 	Exit string `json:"exit,omitempty"`
@@ -112,6 +118,7 @@ func buildOpenLeverageView(position model.CasinoLeveragePosition, quote *coinbas
 	liquidation := rules.LiquidationPrice(now)
 	view.Liquidation = formatUSD(liquidation.FloatString(usdDecimals(liquidation)))
 	view.LiquidationUSD = ratFloat(liquidation)
+	view.OpenFee = groupThousands(uint64(position.OpenFee))
 	view.CloseFee = groupThousands(uint64(casino.TradeFee(position.Notional)))
 	view.Funding = groupThousands(uint64(rules.Funding(now)))
 
@@ -119,7 +126,7 @@ func buildOpenLeverageView(position model.CasinoLeveragePosition, quote *coinbas
 		view.Current = formatUSD(quote.Text)
 		payout := rules.Payout(quote.USD, now)
 		view.Payout = groupThousands(uint64(payout))
-		pnl := payout - position.Margin
+		pnl := payout - position.Margin - position.OpenFee
 		view.PnL = formatSignedMoney(pnl)
 		view.PnLPercent = signedPercent(pnl, position.Margin)
 		view.IsProfit = pnl > 0

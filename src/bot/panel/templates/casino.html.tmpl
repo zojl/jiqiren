@@ -457,7 +457,7 @@ def ticket(s, c, i=0):  # i — билет в покупке
   <section class="crypto-chart-block" data-chart-url="/panel/casino/crypto/chart">
     <div class="crypto-chart-controls">
       <span class="lottery-counts" role="group" aria-label="монета">{{range $i, $c := .Coins}}<button type="button" class="btn lottery-count{{if eq $i 0}} selected{{end}}" data-chart-symbol="{{$c.Symbol}}">{{$c.Symbol}}</button>{{end}}</span>
-      <span class="lottery-counts" role="group" aria-label="период"><button type="button" class="btn lottery-count selected" data-chart-range="day">сутки</button><button type="button" class="btn lottery-count" data-chart-range="week">неделя</button><button type="button" class="btn lottery-count" data-chart-range="month">месяц</button></span>
+      <span class="lottery-counts" role="group" aria-label="период"><button type="button" class="btn lottery-count" data-chart-range="hour">час</button><button type="button" class="btn lottery-count selected" data-chart-range="day">сутки</button><button type="button" class="btn lottery-count" data-chart-range="week">неделя</button><button type="button" class="btn lottery-count" data-chart-range="month">месяц</button></span>
       <span class="hint" data-field="chartChange"></span>
     </div>
     <div class="budget-chart-canvas">

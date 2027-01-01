@@ -61,3 +61,9 @@ func TestCandlesRefusesBadInput(t *testing.T) {
 		t.Fatal("unsupported granularity accepted")
 	}
 }
+
+func TestCandlesCacheFor(t *testing.T) {
+	if (candlesCacheFor(60) != 30*time.Second || candlesCacheFor(300) != CandlesCacheFor || candlesCacheFor(86400) != CandlesCacheFor) {
+		t.Fatal("cache time")
+	}
+}

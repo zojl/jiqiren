@@ -2464,6 +2464,10 @@ function casinoSha256Hex(text) {
   var symbol = block.querySelector("[data-chart-symbol]").getAttribute("data-chart-symbol");
   var range = "day";
   var chart = null;
+  // live[symbol]: the live prices the hour chart has got so far, kept to
+  // draw the minutes since the last candle.
+  var live = {};
+  var LIVE_REFRESH_MS = 5000;
   var scaleX = null;
   var scaleY = null;
   var loading = 0;
@@ -2479,7 +2483,7 @@ function casinoSha256Hex(text) {
 
   function timeLabel(ms) {
     var d = mskDate(ms);
-    if (range === "day") {
+    if (range === "day" || range === "hour") {
       return pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
     }
     return pad2(d.getUTCDate()) + "." + pad2(d.getUTCMonth() + 1);
@@ -2588,7 +2592,7 @@ function casinoSha256Hex(text) {
     svg.innerHTML = parts.join("");
 
     var change = (last - first) / first * 100;
-    changeField.textContent = usd(last) + " · " + (change >= 0 ? "+" : "−") + Math.abs(change).toFixed(2) + "% за " + { day: "сутки", week: "неделю", month: "месяц" }[range];
+    changeField.textContent = usd(last) + " · " + (change >= 0 ? "+" : "−") + Math.abs(change).toFixed(2) + "% за " + { hour: "час", day: "сутки", week: "неделю", month: "месяц" }[range];
     changeField.className = "hint " + (change >= 0 ? "casino-credit" : "casino-debit");
 
     var capture = svg.querySelector(".hover-capture");
@@ -2672,6 +2676,7 @@ function casinoSha256Hex(text) {
           return;
         }
         chart = json;
+        chart.points = withLivePoints(json.points);
         render();
       })
       .catch(function () {
@@ -2681,11 +2686,38 @@ function casinoSha256Hex(text) {
       });
   }
 
+  // withLivePoints: the candles, then every live price seen since the last
+  // one (this hour, this coin) — a live price each refresh adds up to a
+  // line through the minutes no candle covers yet.
+  function withLivePoints(points) {
+    var candles = points.filter(function (point) { return !point.live; });
+    var current = points.filter(function (point) { return point.live; });
+    var trail = live[symbol] || [];
+    current.forEach(function (point) {
+      if (!trail.length || trail[trail.length - 1].t < point.t) {
+        trail.push(point);
+      }
+    });
+    var lastCandle = candles.length ? candles[candles.length - 1].t : 0;
+    var hourAgo = Date.now() - 60 * 60 * 1000;
+    trail = trail.filter(function (point) { return point.t > lastCandle && point.t > hourAgo; });
+    live[symbol] = trail;
+    return candles.concat(trail);
+  }
+
   function choose(attribute, value) {
     block.querySelectorAll("[" + attribute + "]").forEach(function (button) {
       button.classList.toggle("selected", button.getAttribute(attribute) === value);
     });
   }
+
+  // The hour chart follows the price: a refresh every 5 s while the page
+  // is in view — not while the cursor reads a point off it.
+  setInterval(function () {
+    if (range === "hour" && !document.hidden && tooltip.hidden) {
+      load();
+    }
+  }, LIVE_REFRESH_MS);
 
   block.querySelectorAll("[data-chart-symbol]").forEach(function (button) {
     button.addEventListener("click", function () {
@@ -2776,18 +2808,24 @@ function casinoSha256Hex(text) {
       cell(row, position.current || "—");
       cell(row, position.liquidation, "casino-debit");
       var pnl = cell(row, position.pnl ? position.pnl + "💵 " + position.pnlPercent : "—", position.isProfit ? "casino-credit" : "casino-debit");
-      // What closing now would pay, and what it takes: the closing fee and
-      // the funding so far (both already in the P&L above).
+      // What closing now puts on the balance — fees and funding already
+      // taken off, as is the P&L above — then, smaller, what was taken.
+      if (position.payout) {
+        var payout = document.createElement("div");
+        payout.className = "leverage-payout";
+        payout.textContent = "на руки " + position.payout + "💵";
+        pnl.appendChild(payout);
+      }
       var costs = document.createElement("div");
       costs.className = "hint leverage-costs";
-      costs.textContent = (position.payout ? "получите " + position.payout + "💵 · " : "") +
-        "закрытие −" + position.closeFee + " · удержание −" + position.funding;
+      costs.textContent = "учтено: комиссии " + position.openFee + " + " + position.closeFee + " · удержание " + position.funding;
+      costs.title = "комиссия за открытие (уже уплачена) + за закрытие, удержание за время позиции";
       pnl.appendChild(costs);
       var close = document.createElement("button");
       close.type = "button";
       close.className = "btn";
       close.textContent = "закрыть";
-      close.title = "комиссия за закрытие " + position.closeFee + "💵";
+      close.title = position.payout ? "на руки " + position.payout + "💵" : "";
       close.addEventListener("click", function () { closePosition(position.id, close); });
       cell(row, null).appendChild(close);
       open.appendChild(row);

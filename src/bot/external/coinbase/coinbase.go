@@ -144,8 +144,18 @@ func ParseSpotResponse(symbol string, body []byte, fetchedAt time.Time) (Price, 
 const candlesURL = "https://api.exchange.coinbase.com/products/"
 
 // CandlesCacheFor: history changes slowly; one request per coin and
-// granularity every few minutes, however many players look.
+// granularity every few minutes, however many players look — except the
+// one-minute candles of the hour chart, which would fall minutes behind.
 const CandlesCacheFor = 3 * time.Minute
+const minuteCandlesCacheFor = 30 * time.Second
+
+func candlesCacheFor(granularity int) time.Duration {
+	if (granularity <= 60) {
+		return minuteCandlesCacheFor
+	}
+
+	return CandlesCacheFor
+}
 
 // Candle is one candle's closing price, for charting only — trades never
 // use it.
@@ -182,7 +192,7 @@ func Candles(symbol string, granularity int) ([]Candle, error) {
 	candlesMutex.Lock()
 	entry, ok := candlesCache[key]
 	candlesMutex.Unlock()
-	if (ok && now.Sub(entry.at) < CandlesCacheFor) {
+	if (ok && now.Sub(entry.at) < candlesCacheFor(granularity)) {
 		return entry.candles, entry.err
 	}
 

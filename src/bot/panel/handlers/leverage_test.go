@@ -20,20 +20,21 @@ func openPosition(side string) model.CasinoLeveragePosition {
 func TestBuildOpenLeverageView(t *testing.T) {
 	price, _ := casino.ParseUSDPrice("51500")
 	view := buildOpenLeverageView(openPosition(casino.LeverageLong), &coinbase.Price{Symbol: "BTC", USD: price, Text: "51500"}, leverageOpenedAt.Add(time.Hour))
-	// +3% at ×10 an hour later: equity 1289, so +289 on the 1000 margin.
-	if (view.Side != "лонг" || !view.IsLong || view.PnL != "+289" || view.PnLPercent != "+28.9%" || !view.IsProfit) {
+	// +3% at ×10 an hour later: equity 1289 — +279 on the 1000 margin and
+	// the 10 paid to open it, the same as closing now would show.
+	if (view.Side != "лонг" || !view.IsLong || view.PnL != "+279" || view.PnLPercent != "+27.9%" || !view.IsProfit) {
 		t.Fatalf("view = %+v", view)
 	}
 	if (view.Current != "$51 500" || view.Entry != "$50 000" || !strings.HasPrefix(view.Liquidation, "$45 055.") || view.Notional != "10 000") {
 		t.Fatalf("prices: %+v", view)
 	}
 	// Closing now pays 1289: the 10 closing fee and 1 of funding taken.
-	if (view.Payout != "1 289" || view.CloseFee != "10" || view.Funding != "1") {
+	if (view.Payout != "1 289" || view.OpenFee != "10" || view.CloseFee != "10" || view.Funding != "1") {
 		t.Fatalf("closing costs: %+v", view)
 	}
 
 	short := buildOpenLeverageView(openPosition(casino.LeverageShort), &coinbase.Price{Symbol: "BTC", USD: price, Text: "51500"}, leverageOpenedAt)
-	if (short.Side != "шорт" || short.PnL != "−310" || short.PnLPercent != "−31.0%" || short.IsProfit) {
+	if (short.Side != "шорт" || short.PnL != "−320" || short.PnLPercent != "−32.0%" || short.IsProfit) {
 		t.Fatalf("short = %+v", short)
 	}
 

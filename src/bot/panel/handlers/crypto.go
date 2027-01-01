@@ -29,6 +29,7 @@ var cryptoChartRanges = map[string]struct {
 	granularity int
 	span time.Duration
 }{
+	"hour": {60, time.Hour},
 	"day": {300, 24 * time.Hour},
 	"week": {3600, 7 * 24 * time.Hour},
 	"month": {21600, 30 * 24 * time.Hour},
@@ -292,6 +293,9 @@ func CryptoTrade(w http.ResponseWriter, r *http.Request) {
 type cryptoChartPoint struct {
 	At int64 `json:"t"`
 	Price float64 `json:"price"`
+	// Live: the current price, after the last candle — the page keeps
+	// these between refreshes to draw the minutes no candle covers yet.
+	Live bool `json:"live,omitempty"`
 }
 
 type cryptoChartTrade struct {
@@ -320,12 +324,22 @@ type cryptoChartResponse struct {
 }
 
 // buildCryptoChart keeps the candles and the player's trades within
-// [from, to], times in milliseconds for the page.
-func buildCryptoChart(history []coinbase.Candle, trades []model.CasinoCryptoTrade, from time.Time, to time.Time) cryptoChartResponse {
+// [from, to], times in milliseconds for the page, and ends the line on
+// current — the live price — when there is one.
+func buildCryptoChart(history []coinbase.Candle, trades []model.CasinoCryptoTrade, current *coinbase.Price, from time.Time, to time.Time) cryptoChartResponse {
 	chart := cryptoChartResponse{From: from.UnixMilli(), To: to.UnixMilli(), Points: []cryptoChartPoint{}, Trades: []cryptoChartTrade{}, Positions: []cryptoChartPosition{}}
 	for _, candle := range history {
 		if (!candle.Time.Before(from) && !candle.Time.After(to)) {
 			chart.Points = append(chart.Points, cryptoChartPoint{At: candle.Time.UnixMilli(), Price: candle.Close})
+		}
+	}
+	if (current != nil && current.USD != nil) {
+		at := current.FetchedAt
+		if (at.IsZero() || at.After(to)) {
+			at = to
+		}
+		if (len(chart.Points) == 0 || chart.Points[len(chart.Points)-1].At < at.UnixMilli()) {
+			chart.Points = append(chart.Points, cryptoChartPoint{At: at.UnixMilli(), Price: ratFloat(current.USD), Live: true})
 		}
 	}
 	for _, trade := range trades {
@@ -376,7 +390,11 @@ func CryptoChart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	chart := buildCryptoChart(history, trades, from, to)
+	var current *coinbase.Price
+	if quote, err := spotPrice(symbol); (err == nil) {
+		current = &quote
+	}
+	chart := buildCryptoChart(history, trades, current, from, to)
 	if open, err := repository.FindOpenLeveragePositions(user.Id); (err == nil) {
 		chart.Positions = buildChartPositions(open, symbol, to)
 	}

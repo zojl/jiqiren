@@ -115,7 +115,7 @@ func TestBuildCryptoChart(t *testing.T) {
 		{Side: repository.CryptoBuy, Price: "48000", Units: 1, Money: 1, Created: from.Add(-time.Minute)},
 	}
 
-	chart := buildCryptoChart(history, trades, from, to)
+	chart := buildCryptoChart(history, trades, nil, from, to)
 	if (len(chart.Points) != 2 || chart.Points[0].Price != 49000 || chart.Points[1].At != to.Add(-time.Hour).UnixMilli()) {
 		t.Fatalf("points = %+v", chart.Points)
 	}
@@ -126,7 +126,21 @@ func TestBuildCryptoChart(t *testing.T) {
 		t.Fatal("range")
 	}
 
-	if (len(cryptoChartRanges) != 3 || cryptoChartRanges["week"].granularity != 3600) {
+	if (len(cryptoChartRanges) != 4 || cryptoChartRanges["week"].granularity != 3600 || cryptoChartRanges["hour"].granularity != 60 || cryptoChartRanges["hour"].span != time.Hour) {
 		t.Fatal("chart ranges")
+	}
+
+	// The live price ends the line, marked, after the last candle.
+	price, _ := casino.ParseUSDPrice("49812.75")
+	current := &coinbase.Price{Symbol: "BTC", USD: price, Text: "49812.75", FetchedAt: to.Add(-5 * time.Second)}
+	live := buildCryptoChart(history, nil, current, from, to)
+	end := live.Points[len(live.Points)-1]
+	if (len(live.Points) != 3 || !end.Live || end.Price != 49812.75 || end.At != to.Add(-5*time.Second).UnixMilli() || live.Points[1].Live) {
+		t.Fatalf("points = %+v", live.Points)
+	}
+	// Not when it's no newer than the last candle.
+	stale := &coinbase.Price{Symbol: "BTC", USD: price, FetchedAt: to.Add(-2 * time.Hour)}
+	if (len(buildCryptoChart(history, nil, stale, from, to).Points) != 2) {
+		t.Fatal("a price older than the last candle must not be added")
 	}
 }

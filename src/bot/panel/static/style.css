@@ -1401,6 +1401,7 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
    second column wrap — here it's the margin) except the costs breakdown. */
 .leverage table.roulette-history td { white-space: nowrap; }
 .leverage .leverage-costs { font-size: 0.8em; color: var(--dim); white-space: normal; min-width: 14em; }
+.leverage .leverage-payout { color: var(--fg); white-space: nowrap; }
 .crypto-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 
 /* Bingo */
