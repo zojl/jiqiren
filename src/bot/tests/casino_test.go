@@ -899,7 +899,21 @@ func TestTopCasinoBalances(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rows, err := repository.FindTopCasinoBalances(100_000)
+	// The richest of all, but in another fraction: hidden from this one.
+	var fraction, other model.Fraction
+	database.GetDb().First(&fraction)
+	if err := database.GetDb().Where("id <> ?", fraction.Id).First(&other).Error; (err != nil) {
+		other = model.Fraction{Name: "Chuzhaki", Code: "CZ", Icon: "🧿"}
+		if err := database.GetDb().Create(&other).Error; (err != nil) {
+			t.Fatal(err)
+		}
+	}
+	stranger := namedFundedUser(t, "Chuzhoy", 990_000_000)
+	if err := database.GetDb().Model(&model.Profile{}).Where("user_id = ?", stranger.Id).Update("fraction_id", other.Id).Error; (err != nil) {
+		t.Fatal(err)
+	}
+
+	rows, err := repository.FindTopCasinoBalances(rich.Id, 100_000)
 	if (err != nil) {
 		t.Fatal(err)
 	}
@@ -912,9 +926,10 @@ func TestTopCasinoBalances(t *testing.T) {
 			t.Fatal("balances must be in descending order")
 		}
 		positions[row.UserId] = i
+		if (row.FractionIcon != fraction.Icon) {
+			t.Fatalf("another fraction's balance listed: %+v", row)
+		}
 		if (row.UserId == richer.Id) {
-			var fraction model.Fraction
-			database.GetDb().First(&fraction)
 			if (row.Username != "Oligarh" || row.Level != 27 || row.Prestige != 1 || row.FractionIcon != fraction.Icon || row.FractionIcon == "") {
 				t.Fatalf("player = %+v", row.CasinoTopPlayer)
 			}
@@ -925,6 +940,27 @@ func TestTopCasinoBalances(t *testing.T) {
 	}
 	if (positions[richer.Id] >= positions[rich.Id]) {
 		t.Fatal("the richer player must come first")
+	}
+
+	// From the other fraction, only its own players.
+	rows, err = repository.FindTopCasinoBalances(stranger.Id, 100_000)
+	if (err != nil) {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, row := range rows {
+		if (row.UserId == rich.Id || row.UserId == richer.Id) {
+			t.Fatal("the first fraction's balances must be hidden from the other")
+		}
+		listed = listed || row.UserId == stranger.Id
+	}
+	if (!listed) {
+		t.Fatal("the other fraction must see its own players")
+	}
+
+	// Without a visible profile there's no fraction to show.
+	if rows, err := repository.FindTopCasinoBalances(newUser(t).Id, 100_000); (err != nil || len(rows) != 0) {
+		t.Fatalf("rows = %+v, err = %v", rows, err)
 	}
 }
 

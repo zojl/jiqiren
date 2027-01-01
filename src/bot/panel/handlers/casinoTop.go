@@ -148,8 +148,9 @@ func buildCasinoTopWinRows(wins []repository.CasinoTopWin, viewerId uint, now ti
 	return rows
 }
 
-// CasinoTop — the leaderboards: the biggest balances, the biggest single
-// wins of the last 24 hours and the biggest holders of each coin.
+// CasinoTop — the leaderboards: the biggest balances in the viewer's
+// fraction, and across all fractions the biggest single wins of the last
+// 24 hours and the biggest holders of each coin.
 func CasinoTop(w http.ResponseWriter, r *http.Request) {
 	user := requireCasino(w, r)
 	if (user == nil) {
@@ -159,7 +160,7 @@ func CasinoTop(w http.ResponseWriter, r *http.Request) {
 	welcome := welcomeBonusNote(user)
 	now := time.Now()
 
-	balances, balancesErr := repository.FindTopCasinoBalances(casinoTopSize)
+	balances, balancesErr := repository.FindTopCasinoBalances(user.Id, casinoTopSize)
 	wins, winsErr := repository.FindTopCasinoWins(now.Add(-casinoTopWinsWindow), casinoTopSize)
 	if (balancesErr != nil || winsErr != nil) {
 		http.Error(w, "Не удалось загрузить топ", http.StatusInternalServerError)

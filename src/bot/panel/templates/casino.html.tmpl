@@ -353,7 +353,7 @@ def ticket(s, c, i=0):  # i — билет в покупке
 {{template "casino_tabs" .Tabs}}
 {{template "casino_welcome" .WelcomeBonus}}
 
-<h2>балансы</h2>
+<h2>балансы фракции</h2>
 {{if .Balances}}
 <div class="table-scroll">
 <table class="list casino-top">
@@ -366,7 +366,7 @@ def ticket(s, c, i=0):  # i — билет в покупке
 </table>
 </div>
 {{else}}
-<p class="hint">Пока ни у кого нет денег на балансе.</p>
+<p class="hint">Пока ни у кого во фракции нет денег на балансе.</p>
 {{end}}
 
 <h2>выигрыши за сутки</h2>

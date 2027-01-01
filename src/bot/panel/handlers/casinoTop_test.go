@@ -52,7 +52,7 @@ func TestCasinoTopTemplate(t *testing.T) {
 	}
 
 	empty := render(t, "casino_top", casinoTopData{Tabs: casinoTabsData{Active: "top"}})
-	if (!strings.Contains(empty, "Пока ни у кого нет денег") || !strings.Contains(empty, "выигрышей не было")) {
+	if (!strings.Contains(empty, "Пока ни у кого во фракции нет денег") || !strings.Contains(empty, "выигрышей не было")) {
 		t.Fatal("empty boards show hints")
 	}
 }

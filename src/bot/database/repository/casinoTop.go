@@ -41,18 +41,27 @@ type CasinoTopBalance struct {
 	Balance int64
 }
 
-// FindTopCasinoBalances returns the biggest balances, zero ones left out.
-func FindTopCasinoBalances(limit int) ([]CasinoTopBalance, error) {
+// FindTopCasinoBalances returns the biggest balances among the players
+// of the viewer's fraction (by each one's latest visible profile), zero
+// ones left out. Other fractions' balances stay hidden: how a balance
+// grows after a battle would tell how much that player made on it.
+// Empty when the viewer has no visible profile.
+func FindTopCasinoBalances(viewerId uint, limit int) ([]CasinoTopBalance, error) {
 	db := database.GetDb()
 	rows := []CasinoTopBalance{}
 	err := db.Raw(`
 		SELECT accounts.user_id, accounts.balance, `+latestPlayerColumns+`
 		FROM casino_accounts accounts
 		`+latestPlayerJoin("accounts.user_id")+`
-		WHERE accounts.balance > 0
+		WHERE accounts.balance > 0 AND latest.fraction_id = (
+			SELECT fraction_id FROM profiles
+			WHERE profiles.user_id = ? AND NOT profiles.hidden
+			ORDER BY profiles.message_date DESC, profiles.id DESC
+			LIMIT 1
+		)
 		ORDER BY accounts.balance DESC, accounts.user_id
 		LIMIT ?
-	`, limit).Scan(&rows).Error
+	`, viewerId, limit).Scan(&rows).Error
 
 	return rows, err
 }
