@@ -29,6 +29,7 @@ type Fraction struct {
 
 	// CasinoDoubledActivity is the fraction's doubling rule for casino
 	// money from activities: "work" / "walk" (see casino.Activity), "way"
-	// or "random" (casino.DoubleByWay / DoubleRandom); "" — none.
-	CasinoDoubledActivity string `gorm:"size:16;not null;default:''"`
+	// or "random" (casino.DoubleByWay / DoubleRandom); "" — none. By path
+	// unless the fraction picks otherwise.
+	CasinoDoubledActivity string `gorm:"size:16;not null;default:'way'"`
 }
