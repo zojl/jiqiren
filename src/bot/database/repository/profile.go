@@ -62,6 +62,11 @@ func BattleProfileWindow(battleDate time.Time) (after time.Time, before time.Tim
 // latest profile now points elsewhere has left — the caller combines
 // TeamId with the user's override (Profile.EffectiveSquadId) to tell
 // current members from past ones.
+//
+// Only players whose latest profile is from the team's own fraction are
+// returned: one who has moved to another fraction is gone from the team,
+// whatever an old override or a misattached profile says — and must not
+// show the old fraction their new one's profile.
 func FindLatestProfilesForTeam(teamId uint) ([]model.Profile, error) {
 	db := database.GetDb()
 	profiles := []model.Profile{}
@@ -83,8 +88,9 @@ func FindLatestProfilesForTeam(teamId uint) ([]model.Profile, error) {
 			ORDER BY profiles.message_date DESC, profiles.id DESC
 			LIMIT 1
 		) latest
+		WHERE latest.fraction_id = (SELECT fraction_id FROM teams WHERE id = ?)
 		ORDER BY latest.user_id
-	`, teamId, teamId).Scan(&profiles).Error
+	`, teamId, teamId, teamId).Scan(&profiles).Error
 
 	if (err != nil) {
 		return nil, fmt.Errorf("Could not load profiles for team id: %d", teamId)

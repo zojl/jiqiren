@@ -86,6 +86,7 @@ func storeParsedProfile(parsedProfile *ProfileParseResult, senderId int, message
 		repository.SetUserFrozen(user, false)
 	}
 	fraction := getFraction(parsedProfile)
+	clearOverrideFromAnotherFraction(user, fraction)
 	team := getTeam(parsedProfile, fraction)
 	target := getTarget(parsedProfile, fraction)
 	profile, isProfileInserted := insertProfile(parsedProfile, user, fraction, team, target, messageTime)
@@ -125,16 +126,53 @@ func getFraction(parsedProfile *ProfileParseResult) *model.Fraction {
 	return &fraction
 }
 
+// clearOverrideFromAnotherFraction drops a manual squad override set by
+// another fraction than the one this profile is from: the override only
+// means something to the fraction that set it, and kept across a move it
+// would go on showing the player — with their new fraction's target,
+// money and stats — on the old fraction's squad.
+func clearOverrideFromAnotherFraction(user *model.User, fraction *model.Fraction) {
+	if (user.SquadOverrideId == nil) {
+		return
+	}
+
+	overrideSquad, err := repository.FindOneTeamById(*user.SquadOverrideId)
+	if (err == nil && overrideApplies(overrideSquad, fraction)) {
+		return
+	}
+
+	if err := repository.SetUserSquadOverride(user, nil); (err != nil) {
+		log.Printf("clear squad override of user %d: %v", user.Id, err)
+		return
+	}
+	user.SquadOverrideId = nil
+}
+
+// overrideApplies: an override onto squad still holds for a player now in
+// fraction — only while the squad is that fraction's.
+func overrideApplies(squad *model.Team, fraction *model.Fraction) bool {
+	return squad.FractionId == fraction.Id
+}
+
+// getTeam finds the profile's squad within the profile's own fraction,
+// creating it there on first sight. Squad codes are only unique within a
+// fraction — looking one up by code alone would attach a player to
+// another fraction's squad of the same code, and show them to it.
 func getTeam(parsedProfile *ProfileParseResult, fraction *model.Fraction) *model.Team {
 	db := database.GetDb()
 	team := model.Team{}
 	if (len(parsedProfile.Squad) == 2) {
-		err := db.Unscoped().Where("Code = ?", parsedProfile.Squad).First(&team).Error
+		err := db.Unscoped().Where("code = ? AND fraction_id = ?", parsedProfile.Squad, fraction.Id).First(&team).Error
 
 		if (err != nil) {
 			team.Code = parsedProfile.Squad
 			team.Fraction = *fraction
-			db.Create(&team)
+			if createErr := db.Create(&team).Error; (createErr != nil) {
+				// Most likely another profile with the same new code got
+				// there first (idx_teams_fraction_code): use its squad.
+				team = model.Team{}
+				db.Unscoped().Where("code = ? AND fraction_id = ?", parsedProfile.Squad, fraction.Id).First(&team)
+			}
 		}
 	}
 

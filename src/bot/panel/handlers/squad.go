@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -575,6 +576,11 @@ func CreateSquad(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if _, err := repository.FindOneTeamByCodeAndFraction(squad.Code, squad.FractionId); (err == nil) {
+		http.Error(w, "Отряд с таким кодом уже есть", http.StatusConflict)
+		return
+	}
+
 	if createErr := repository.CreateTeam(&squad); createErr != nil {
 		http.Error(w, "Не удалось создать отряд", http.StatusInternalServerError)
 		return
@@ -679,20 +685,12 @@ func AddSquadMemberOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// One answer for "no such player" and "another fraction's player", so
+	// the form can't be used to find out who plays for whom.
 	user := repository.FindOneUserByVkId(int(vkId))
-	if (user == nil) {
-		http.Error(w, "Игрок не найден — у него должен быть хотя бы один присланный профиль", http.StatusNotFound)
-		return
-	}
-
 	profile, profileErr := repository.FindLastProfileByVkId(uint(vkId))
-	if (profileErr != nil) {
-		http.Error(w, "У игрока нет профиля", http.StatusNotFound)
-		return
-	}
-
-	if (profile.FractionId != squad.FractionId) {
-		http.Error(w, "Игрок принадлежит другой фракции", http.StatusBadRequest)
+	if (user == nil || profileErr != nil || profile.FractionId != squad.FractionId) {
+		http.Error(w, errFractionPlayerNotFound.Error(), http.StatusNotFound)
 		return
 	}
 
@@ -730,18 +728,15 @@ func RemoveSquadMemberOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An override onto this squad can always be taken off — even one left
+	// over from before the player moved to another fraction.
 	user := repository.FindOneUserByVkId(int(vkId))
-	if (user == nil) {
-		http.Redirect(w, r, "/panel/squads/"+squad.Code, http.StatusFound)
-		return
-	}
-
-	profile, profileErr := repository.FindLastProfileByVkId(uint(vkId))
-	isOverrideTarget := user.SquadOverrideId != nil && *user.SquadOverrideId == squad.Id
-	isNaturalSquad := profileErr == nil && profile.TeamId != nil && *profile.TeamId == squad.Id
-	if (!isOverrideTarget && !isNaturalSquad) {
-		http.Error(w, "Этот игрок не относится к данному отряду", http.StatusBadRequest)
-		return
+	if (user == nil || user.SquadOverrideId == nil || *user.SquadOverrideId != squad.Id) {
+		var memberErr error
+		if user, memberErr = findSquadMember(uint(vkId), squad); (memberErr != nil) {
+			http.Error(w, memberErr.Error(), http.StatusNotFound)
+			return
+		}
 	}
 
 	if setErr := repository.SetUserSquadOverride(user, nil); (setErr != nil) {
@@ -779,9 +774,9 @@ func FreezeSquadMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := repository.FindOneUserByVkId(int(vkId))
-	if (user == nil) {
-		http.Redirect(w, r, "/panel/squads/"+squad.Code, http.StatusFound)
+	user, memberErr := findSquadMember(uint(vkId), squad)
+	if (memberErr != nil) {
+		http.Error(w, memberErr.Error(), http.StatusNotFound)
 		return
 	}
 
@@ -819,9 +814,9 @@ func ThawSquadMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := repository.FindOneUserByVkId(int(vkId))
-	if (user == nil) {
-		http.Redirect(w, r, "/panel/squads/"+squad.Code, http.StatusFound)
+	user, memberErr := findSquadMember(uint(vkId), squad)
+	if (memberErr != nil) {
+		http.Error(w, memberErr.Error(), http.StatusNotFound)
 		return
 	}
 
@@ -856,4 +851,40 @@ func DeleteSquad(w http.ResponseWriter, r *http.Request) {
 	audit.Record(permissions.FractionId(), permissions.ManagerId(), model.AuditActionDeleteSquad,
 		fmt.Sprintf("удалён отряд %s «%s»", squad.Code, squad.Name))
 	http.Redirect(w, r, "/panel", http.StatusFound)
+}
+
+var errFractionPlayerNotFound = errors.New("Игрок не найден в вашей фракции — у него должен быть хотя бы один присланный профиль")
+var errSquadMemberNotFound = errors.New("Игрок не найден в этом отряде")
+
+// findSquadMember resolves a VK id to a player of squad: one whose latest
+// profile is from the squad's fraction and who counts in the squad either
+// by that profile or by an override. Anyone else — another fraction's
+// player, another squad's, a VK id nobody uses — gets the same error, so
+// the member actions can neither touch nor probe players they don't
+// manage.
+func findSquadMember(vkId uint, squad *model.Team) (*model.User, error) {
+	user := repository.FindOneUserByVkId(int(vkId))
+	if (user == nil) {
+		return nil, errSquadMemberNotFound
+	}
+
+	profile, err := repository.FindLastProfileByVkId(vkId)
+	if (err != nil || !countsInSquad(*profile, user.SquadOverrideId, squad)) {
+		return nil, errSquadMemberNotFound
+	}
+
+	return user, nil
+}
+
+// countsInSquad: the player whose latest profile this is belongs to squad
+// — by the profile or by an override — and is in the squad's fraction.
+func countsInSquad(profile model.Profile, overrideSquadId *uint, squad *model.Team) bool {
+	if (profile.FractionId != squad.FractionId) {
+		return false
+	}
+
+	isNatural := profile.TeamId != nil && *profile.TeamId == squad.Id
+	isOverride := overrideSquadId != nil && *overrideSquadId == squad.Id
+
+	return isNatural || isOverride
 }
