@@ -150,9 +150,11 @@ func normalizeActivityLine(line string) string {
 const activityRewardHeader = "ты получил:"
 
 // Lines that may stand between an activity and its reward: a walk or
-// work extended by a few minutes, or an order that came with it.
+// work extended by a few minutes (or one that wasn't, for lack of
+// motivation), or an order that came with it.
 var activityLeadIns = []*regexp.Regexp{
 	regexp.MustCompile(`^ты решил (?:погулять|поработать) еще .+\.\.\.$`),
+	regexp.MustCompile(`^ты хотел еще (?:погулять|поработать), но тебе не хватило мотивации!$`),
 	regexp.MustCompile(`^тебе достался заказ по теме .+\.$`),
 }
 
