@@ -23,6 +23,9 @@ const (
 	// the pre-battle profile arrived after the report did.
 	CasinoKindBattleTopUp = "battle_top_up"
 	CasinoKindWelcomeBonus = "welcome_bonus"
+	// CasinoKindActivity + ":work" / ":walk" — money from a forwarded
+	// activity message; with ":x2" when it was the fraction's doubled one.
+	CasinoKindActivity = "activity"
 )
 
 // CasinoLedgerEntry is one movement of casino money, append-only: never

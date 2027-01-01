@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"jiqiren/bot/battletime"
+	"jiqiren/bot/casino"
 	"jiqiren/bot/database/repository"
 	"jiqiren/bot/inventory"
 	"jiqiren/bot/messageHandler/plain"
@@ -46,7 +47,7 @@ func HandlePlain(messageObject events.MessageNewObject, vk *api.VK) {
 			continue
 		}
 
-		if (!isProfileMessage(message.Text) && !isBattleReport(message.Text) && !isTeamProjectResult(message.Text)) {
+		if (!isKnownGameMessage(message.Text)) {
 			unrecognized++
 		} else {
 			recognized++
@@ -176,9 +177,72 @@ func handleHwForward(message object.MessagesMessage, parentMessage *object.Messa
 			replyParams := reply.MakeParams(parentMessage, vk)
 			replyParams.Reply("Вклад в проект принят")
 		}
+		return
+	}
+
+	if reward, isActivity := casino.ParseActivity(message.Text); (isActivity) {
+		activityResult := plain.HandleActivity(reward, message.Text, senderId, messageDate, time.Now())
+		if note := activityNote(activityResult); (note != "") {
+			reply.MakeParams(parentMessage, vk).Reply(note)
+		}
+		return
+	}
+
+	if (casino.LooksLikeActivity(message.Text)) {
+		// Most likely an activity phrase missing from casino's list.
+		log.Println("unknown activity " + message.Text)
+		return
 	}
 
 	log.Println("bad message " + message.Text)
+}
+
+// isKnownGameMessage: a game message the bot does something with.
+func isKnownGameMessage(messageText string) bool {
+	if (isProfileMessage(messageText) || isBattleReport(messageText) || isTeamProjectResult(messageText)) {
+		return true
+	}
+
+	_, isActivity := casino.ParseActivity(messageText)
+	return isActivity
+}
+
+var activityNames = map[casino.Activity]string{
+	casino.ActivityWork: "работу",
+	casino.ActivityWalk: "прогулку",
+}
+
+// activityNamesFor: "удвоение для …".
+var activityNamesFor = map[string]string{
+	string(casino.ActivityWork): "работы",
+	string(casino.ActivityWalk): "прогулки",
+}
+
+// activityNote is the reply to an activity message; "" — stay silent (an
+// activity that paid nothing).
+func activityNote(result *plain.ActivityResponse) string {
+	switch {
+	case (!result.IsUserExist):
+		return "🎰 Не засчитано — сначала отправьте боту профиль."
+	case (result.IsStale):
+		return "🎰 Не засчитано — сообщение старше часа."
+	case (!result.IsStored):
+		return "🎰 Не удалось зачислить, попробуйте позже."
+	case (result.Credit.Amount > 0):
+		note := fmt.Sprintf("🎰 +%d💵 в казино", result.Credit.Amount)
+		for _, activity := range result.Credit.Doubled {
+			note += " — ×2 за " + activityNames[activity]
+		}
+		// Sent another activity than the doubled one: tell which pays more.
+		if name, doubling := activityNamesFor[result.DoubledActivity]; (doubling && len(result.Credit.Doubled) == 0) {
+			note += "\nСейчас действует удвоение для " + name
+		}
+		return note
+	case (result.Credit.Duplicate):
+		return "🎰 Уже засчитано."
+	}
+
+	return ""
 }
 
 func casinoCreditNote(credit *repository.CasinoBattleCredit) string {

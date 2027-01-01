@@ -26,4 +26,9 @@ type Fraction struct {
 	GearWarnThreshold       *uint `gorm:"null"`
 	GearSevereThreshold     *uint `gorm:"null"`
 	GearVerySevereThreshold *uint `gorm:"null"`
+
+	// CasinoDoubledActivity is the activity ("work" / "walk", see
+	// casino.Activity) the fraction's players get double casino money
+	// for; "" — none.
+	CasinoDoubledActivity string `gorm:"size:16;not null;default:''"`
 }

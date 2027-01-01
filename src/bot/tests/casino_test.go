@@ -1416,3 +1416,62 @@ func TestSlotsSpinOnOneLine(t *testing.T) {
 		t.Fatal("six lines accepted")
 	}
 }
+
+func TestActivityCreditsOnceAndDoubles(t *testing.T) {
+	user := newUser(t)
+	sent := now.Add(-10 * time.Minute)
+	text := "Вышел на балкон. Это тоже считается.\nТы получил:\nДеньги: 30💵"
+	reward, ok := casino.ParseActivity(text)
+	if (!ok) {
+		t.Fatal("not recognized")
+	}
+
+	credit, err := repository.CreditCasinoActivity(user.Id, sent, text, reward, "walk")
+	if (err != nil || credit.Amount != 60 || len(credit.Doubled) != 1 || credit.Duplicate) {
+		t.Fatalf("credit = %+v, err = %v", credit, err)
+	}
+
+	// The same message again — concurrently, too — pays nothing more.
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			again, err := repository.CreditCasinoActivity(user.Id, sent, text, reward, "walk")
+			if (err != nil || again.Amount != 0 || !again.Duplicate) {
+				t.Errorf("repeat: credit = %+v, err = %v", again, err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	// Another walk, when work is the doubled one, pays single.
+	other := "Вышел погулять. Забыл маску, пришлось вернуться.\nТы получил:\nДеньги: 25💵"
+	otherReward, _ := casino.ParseActivity(other)
+	credit, err = repository.CreditCasinoActivity(user.Id, sent, other, otherReward, "work")
+	if (err != nil || credit.Amount != 25 || len(credit.Doubled) != 0) {
+		t.Fatalf("credit = %+v, err = %v", credit, err)
+	}
+
+	assertLedgerMatches(t, user, 85)
+
+	var kinds []string
+	database.GetDb().Model(&model.CasinoLedgerEntry{}).Where("user_id = ?", user.Id).Order("id").Pluck("kind", &kinds)
+	if (len(kinds) != 2 || kinds[0] != "activity:walk:x2" || kinds[1] != "activity:walk") {
+		t.Fatalf("kinds = %v", kinds)
+	}
+}
+
+func TestFractionCasinoActivityIsStored(t *testing.T) {
+	var fraction model.Fraction
+	database.GetDb().First(&fraction)
+	if err := repository.SetFractionCasinoActivity(&fraction, "work"); (err != nil) {
+		t.Fatal(err)
+	}
+	defer repository.SetFractionCasinoActivity(&fraction, "")
+
+	stored, err := repository.FindOneFractionById(fraction.Id)
+	if (err != nil || stored.CasinoDoubledActivity != "work") {
+		t.Fatalf("stored = %+v, err = %v", stored, err)
+	}
+}

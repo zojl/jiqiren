@@ -220,6 +220,17 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 		return "лотерея: выигрыш"
 	}
 
+	if activity, ok := strings.CutPrefix(kind, model.CasinoKindActivity+":"); (ok) {
+		activity, doubled := strings.CutSuffix(activity, ":x2")
+		label := map[string]string{string(casino.ActivityWork): "работа", string(casino.ActivityWalk): "прогулка"}[activity]
+		if (label == "") {
+			return kind
+		}
+		if (doubled) {
+			label += " ×2"
+		}
+		return label
+	}
 	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindCryptoBuy+":"); (ok) {
 		return "крипта: покупка " + symbol
 	}

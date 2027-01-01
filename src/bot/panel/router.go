@@ -107,6 +107,7 @@ func NewRouter() chi.Router {
 		r.Post("/fraction/message", handlers.SetFractionMessage)
 		r.Get("/fraction/settings", handlers.FractionSettingsForm)
 		r.Post("/fraction/settings", handlers.SetFractionReadinessSettings)
+		r.Post("/fraction/casino-activity", handlers.SetFractionCasinoActivity)
 		r.Get("/fraction/battles", handlers.FractionBattles)
 		r.Get("/fraction/battles/{date}", handlers.FractionBattleDay)
 		r.Get("/fraction/budget", handlers.BudgetPage)

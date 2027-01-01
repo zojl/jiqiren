@@ -94,3 +94,9 @@ func SetFractionReadinessSettings(fraction *model.Fraction, staminaVerySevere *u
 
 	return db.Model(fraction).Update("GearVerySevereThreshold", gearVerySevere).Error
 }
+// SetFractionCasinoActivity picks the activity the fraction gets double
+// casino money for; "" picks none.
+func SetFractionCasinoActivity(fraction *model.Fraction, activity string) error {
+	db := database.GetDb()
+	return db.Model(fraction).Update("CasinoDoubledActivity", activity).Error
+}

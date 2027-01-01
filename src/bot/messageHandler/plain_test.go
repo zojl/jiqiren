@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"jiqiren/bot/casino"
+	"jiqiren/bot/database/repository"
 	"jiqiren/bot/inventory"
+	"jiqiren/bot/messageHandler/plain"
 )
 
 // An anonymized level-9 profile (see CLAUDE.md): no 💿/📄/💽/📑 resource
@@ -66,5 +69,36 @@ func TestSleepReminderNote(t *testing.T) {
 	want := "😴Уснёт 01.01 в 12:30 и проспит битву — отправьте персонажа спать."
 	if got := sleepReminderNote(sleepAt); (got != want) {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestActivityNote(t *testing.T) {
+	credited := &plain.ActivityResponse{IsUserExist: true, IsStored: true, DoubledActivity: "walk", Credit: repository.CasinoActivityCredit{Amount: 60, Doubled: []casino.Activity{casino.ActivityWalk}}}
+	cases := []struct {
+		result *plain.ActivityResponse
+		want string
+	}{
+		{&plain.ActivityResponse{}, "🎰 Не засчитано — сначала отправьте боту профиль."},
+		{&plain.ActivityResponse{IsUserExist: true, IsStale: true}, "🎰 Не засчитано — сообщение старше часа."},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино"},
+		{credited, "🎰 +60💵 в казино — ×2 за прогулку"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, DoubledActivity: "walk", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для прогулки"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, DoubledActivity: "work", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для работы"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Credit: repository.CasinoActivityCredit{Duplicate: true}}, "🎰 Уже засчитано."},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true}, ""},
+	}
+	for _, c := range cases {
+		if got := activityNote(c.result); (got != c.want) {
+			t.Errorf("activityNote(%+v) = %q, want %q", c.result, got, c.want)
+		}
+	}
+}
+
+func TestActivityIsKnownGameMessage(t *testing.T) {
+	if (!isKnownGameMessage("Вышел на балкон. Это тоже считается.\n\nТы получил:\nДеньги: 30💵")) {
+		t.Fatal("a walk should be a known game message")
+	}
+	if (isKnownGameMessage("Ты сходил в качалку.\n\nТы получил:\nДеньги: 30💵")) {
+		t.Fatal("an unlisted activity should not be")
 	}
 }
