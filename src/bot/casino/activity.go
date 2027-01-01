@@ -48,6 +48,7 @@ var activityPhrases = map[Activity][]string{
 		"Ты закончил играть в косынку.",
 		"Работать было не очень интересно, зато заплатили неплохо.",
 		"Ты посетил важный созвон, пока ходил на обед.",
+		"Отлично сходил на (видео)конференцию.",
 	},
 	ActivityWalk: {
 		"Ты прослушал несколько интересных советов от бездомного.",
@@ -90,10 +91,10 @@ func normalizeActivityLine(line string) string {
 
 const activityRewardHeader = "ты получил:"
 
-// Lines that may stand between an activity and its reward: a walk
-// extended by a few minutes, or an order that came with the activity.
+// Lines that may stand between an activity and its reward: a walk or
+// work extended by a few minutes, or an order that came with it.
 var activityLeadIns = []*regexp.Regexp{
-	regexp.MustCompile(`^ты решил погулять еще .+\.\.\.$`),
+	regexp.MustCompile(`^ты решил (?:погулять|поработать) еще .+\.\.\.$`),
 	regexp.MustCompile(`^тебе достался заказ по теме .+\.$`),
 }
 

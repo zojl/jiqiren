@@ -74,6 +74,8 @@ func TestParseActivity(t *testing.T) {
 		{"walk without money", "Вышел на балкон. Это тоже считается.\n\nТы получил:\nОпыт: 30💡", ActivityReward{}},
 		// Small differences in the text don't matter.
 		{"other numbers, е for ё, no trailing space", "  за время работы ты оформил 4 отчета и 1 презентации, прошел Скайрим и выпил кофе.  \nТы получил:\nДеньги: 5💵", ActivityReward{ActivityWork: 5}},
+		{"extended work", "Играл в комп, смотрел стримы... Короче, удалёнка.\n\nТы решил поработать ещё 3 минуты и 30 секунд...\n\nТы получил:\nДеньги: 9💵\nVKCoins: 110026.418💸\n\nТебе достался заказ по теме 🔏SOC/SIEM.\nТы получил:\nДеньги: 5💵", ActivityReward{ActivityWork: 14}},
+		{"parentheses", "Отлично сходил на (видео)конференцию.\n\nТы получил:\nДеньги: 12💵\n\nТебе достался заказ по теме 🖨Эникейства.\nТы получил:\nДеньги: 2💵", ActivityReward{ActivityWork: 14}},
 		{"ellipsis character", "Смотрел несколько минут в окно… Ну а что еще делать?\nТы получил:\nДеньги: 7💵", ActivityReward{ActivityWalk: 7}},
 	}
 

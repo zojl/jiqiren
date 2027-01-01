@@ -47,7 +47,7 @@ func HandlePlain(messageObject events.MessageNewObject, vk *api.VK) {
 			continue
 		}
 
-		if (!isKnownGameMessage(message.Text)) {
+		if (!isKnownGameMessage(message.Text) && !casino.LooksLikeActivity(message.Text)) {
 			unrecognized++
 		} else {
 			recognized++
@@ -84,7 +84,7 @@ func replyUnrecognizedInPrivate(message *object.MessagesMessage, vk *api.VK) {
 	}
 
 	reply.MakeParams(message, vk).Reply(
-		"Не понял сообщение. Пересылайте мне из игры профиль, отчёт о битве или — во время анализа — экраны инвентаря.\n" +
+		"Не понял сообщение. Пересылайте мне из игры профиль, отчёт о битве, работу или прогулку, а во время анализа — экраны инвентаря.\n" +
 			"Кнопки ниже: сводка профиля, вход в веб-панель и анализ инвентаря.",
 	)
 }
@@ -189,13 +189,20 @@ func handleHwForward(message object.MessagesMessage, parentMessage *object.Messa
 	}
 
 	if (casino.LooksLikeActivity(message.Text)) {
-		// Most likely an activity phrase missing from casino's list.
+		// Most likely an activity phrase missing from casino's list — or
+		// an activity the casino doesn't pay for. Said in private only:
+		// in a chat it would answer every such forward.
 		log.Println("unknown activity " + message.Text)
+		if (parentMessage.PeerID == parentMessage.FromID) {
+			reply.MakeParams(parentMessage, vk).Reply(unknownActivityNote)
+		}
 		return
 	}
 
 	log.Println("bad message " + message.Text)
 }
+
+const unknownActivityNote = "🎰 Не засчитано — бот не узнал эту активность. В казино идут работа и прогулки."
 
 // isKnownGameMessage: a game message the bot does something with.
 func isKnownGameMessage(messageText string) bool {
