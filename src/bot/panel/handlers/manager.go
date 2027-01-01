@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -226,9 +227,14 @@ func findOwnManager(r *http.Request, permissions *auth.Permissions) (*model.Mana
 		return nil, parseErr
 	}
 
+	// Another fraction's manager is "not found" just like a VK id with no
+	// manager at all — an error either way, never a nil manager.
 	manager, managerErr := repository.FindOneManagerByVkId(uint(vkId))
-	if (managerErr != nil || manager.FractionId != permissions.FractionId()) {
+	if (managerErr != nil) {
 		return nil, managerErr
+	}
+	if (manager.FractionId != permissions.FractionId()) {
+		return nil, errors.New("manager of another fraction")
 	}
 
 	return manager, nil
