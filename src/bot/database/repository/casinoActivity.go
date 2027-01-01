@@ -22,10 +22,10 @@ type CasinoActivityCredit struct {
 }
 
 // CreditCasinoActivity credits the money of one activity message, doubled
-// for the fraction's picked activity (doubled, "" for none), once per
-// message: the user's lock serializes copies forwarded at once, the keys
-// make a repeat a no-op.
-func CreditCasinoActivity(userId uint, sent time.Time, text string, reward casino.ActivityReward, doubled string) (CasinoActivityCredit, error) {
+// for the activities in doubled, once per message: the user's lock
+// serializes copies forwarded at once, the keys make a repeat a no-op —
+// so a repeat can't re-toss a chance-based doubling either.
+func CreditCasinoActivity(userId uint, sent time.Time, text string, reward casino.ActivityReward, doubled map[casino.Activity]bool) (CasinoActivityCredit, error) {
 	db := database.GetDb()
 	credit := CasinoActivityCredit{}
 
@@ -43,7 +43,10 @@ func CreditCasinoActivity(userId uint, sent time.Time, text string, reward casin
 		}
 
 		for _, activity := range activities {
-			multiplier := casino.ActivityMultiplier(activity, doubled)
+			multiplier := int64(1)
+			if (doubled[activity]) {
+				multiplier = 2
+			}
 			kind := model.CasinoKindActivity + ":" + string(activity)
 			if (multiplier > 1) {
 				kind += ":x2"

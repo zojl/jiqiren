@@ -73,7 +73,7 @@ func TestSleepReminderNote(t *testing.T) {
 }
 
 func TestActivityNote(t *testing.T) {
-	credited := &plain.ActivityResponse{IsUserExist: true, IsStored: true, DoubledActivity: "walk", Credit: repository.CasinoActivityCredit{Amount: 60, Doubled: []casino.Activity{casino.ActivityWalk}}}
+	credited := &plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "walk", Credit: repository.CasinoActivityCredit{Amount: 60, Doubled: []casino.Activity{casino.ActivityWalk}}}
 	cases := []struct {
 		result *plain.ActivityResponse
 		want string
@@ -82,8 +82,14 @@ func TestActivityNote(t *testing.T) {
 		{&plain.ActivityResponse{IsUserExist: true, IsStale: true}, "🎰 Не засчитано — сообщение старше часа."},
 		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино"},
 		{credited, "🎰 +60💵 в казино — ×2 за прогулку"},
-		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, DoubledActivity: "walk", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для прогулки"},
-		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, DoubledActivity: "work", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для работы"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "walk", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для прогулки"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "work", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для работы"},
+		// By path: a blackhat (⬛) doubled for a walk, a whitehat (⬜) told theirs is work.
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "way", Way: 1, Credit: repository.CasinoActivityCredit{Amount: 60, Doubled: []casino.Activity{casino.ActivityWalk}}}, "🎰 +60💵 в казино — ×2 за прогулку"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "way", Way: 2, Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас удвоение по пути: вашему — за работу"},
+		// Left to chance: by path without a path, or random.
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "way", Credit: repository.CasinoActivityCredit{Amount: 60, Doubled: []casino.Activity{casino.ActivityWork}}}, "🎰 +60💵 в казино — 🍀 повезло, депозит удвоен"},
+		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "random", Way: 3, Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас удвоение с шансом 50% — в этот раз не повезло"},
 		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Credit: repository.CasinoActivityCredit{Duplicate: true}}, "🎰 Уже засчитано."},
 		{&plain.ActivityResponse{IsUserExist: true, IsStored: true}, ""},
 	}

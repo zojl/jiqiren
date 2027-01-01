@@ -51,6 +51,8 @@ func casinoActivityOptions(selected string) []casinoActivityOption {
 		{Value: "", Label: "нет"},
 		{Value: string(casino.ActivityWork), Label: "💼 работа"},
 		{Value: string(casino.ActivityWalk), Label: "🚶 прогулка"},
+		{Value: casino.DoubleByWay, Label: "🎩 по пути"},
+		{Value: casino.DoubleRandom, Label: "🎲 рандом"},
 	}
 	for i := range options {
 		options[i].Selected = options[i].Value == selected
@@ -130,7 +132,7 @@ func SetFractionCasinoActivity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	activity := r.FormValue("activity")
-	if (activity != "" && !casino.ValidActivity(activity)) {
+	if (!casino.ValidDoublingRule(activity)) {
 		http.Error(w, "Неизвестная активность", http.StatusBadRequest)
 		return
 	}

@@ -1463,7 +1463,7 @@ func TestActivityCreditsOnceAndDoubles(t *testing.T) {
 		t.Fatal("not recognized")
 	}
 
-	credit, err := repository.CreditCasinoActivity(user.Id, sent, text, reward, "walk")
+	credit, err := repository.CreditCasinoActivity(user.Id, sent, text, reward, map[casino.Activity]bool{casino.ActivityWalk: true})
 	if (err != nil || credit.Amount != 60 || len(credit.Doubled) != 1 || credit.Duplicate) {
 		t.Fatalf("credit = %+v, err = %v", credit, err)
 	}
@@ -1474,7 +1474,7 @@ func TestActivityCreditsOnceAndDoubles(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			again, err := repository.CreditCasinoActivity(user.Id, sent, text, reward, "walk")
+			again, err := repository.CreditCasinoActivity(user.Id, sent, text, reward, map[casino.Activity]bool{casino.ActivityWalk: true})
 			if (err != nil || again.Amount != 0 || !again.Duplicate) {
 				t.Errorf("repeat: credit = %+v, err = %v", again, err)
 			}
@@ -1485,7 +1485,7 @@ func TestActivityCreditsOnceAndDoubles(t *testing.T) {
 	// Another walk, when work is the doubled one, pays single.
 	other := "Вышел погулять. Забыл маску, пришлось вернуться.\nТы получил:\nДеньги: 25💵"
 	otherReward, _ := casino.ParseActivity(other)
-	credit, err = repository.CreditCasinoActivity(user.Id, sent, other, otherReward, "work")
+	credit, err = repository.CreditCasinoActivity(user.Id, sent, other, otherReward, map[casino.Activity]bool{casino.ActivityWork: true})
 	if (err != nil || credit.Amount != 25 || len(credit.Doubled) != 0) {
 		t.Fatalf("credit = %+v, err = %v", credit, err)
 	}

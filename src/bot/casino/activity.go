@@ -28,6 +28,63 @@ func ValidActivity(activity string) bool {
 	return activity == string(ActivityWork) || activity == string(ActivityWalk)
 }
 
+// Doubling rules a fraction can pick (model.Fraction.CasinoDoubledActivity):
+// "" none, an Activity ("work" / "walk") — that one pays double, or:
+const (
+	// DoubleByWay: each player's path decides — see WayActivity; a player
+	// without one gets a coin toss.
+	DoubleByWay = "way"
+	// DoubleRandom: any activity pays double on a coin toss (50%).
+	DoubleRandom = "random"
+)
+
+func ValidDoublingRule(rule string) bool {
+	return rule == "" || ValidActivity(rule) || rule == DoubleByWay || rule == DoubleRandom
+}
+
+// WayActivity is the activity a path pays double for under DoubleByWay:
+// the first path decides — blackhats (⬛, and 🔲: black first, white
+// second) walk, whitehats (⬜, and 🔳: white first) work. ok is false
+// for no path. Ways are as model.Profile.Way stores them.
+func WayActivity(way uint) (Activity, bool) {
+	switch (way) {
+	case 1, 3:
+		return ActivityWalk, true
+	case 2, 4:
+		return ActivityWork, true
+	}
+
+	return "", false
+}
+
+// ActivityDoubled decides whether activity pays double under rule for a
+// player on way; coin is a fair coin (true: double), tossed only when the
+// rule leaves it to chance (see DoubledByChance).
+func ActivityDoubled(activity Activity, rule string, way uint, coin func() bool) bool {
+	switch (rule) {
+	case DoubleByWay:
+		if wayActivity, ok := WayActivity(way); (ok) {
+			return activity == wayActivity
+		}
+		return coin()
+	case DoubleRandom:
+		return coin()
+	}
+
+	return rule != "" && string(activity) == rule
+}
+
+// DoubledByChance: under rule, a player on way gets doubled by a coin
+// toss (50%) rather than by the activity.
+func DoubledByChance(rule string, way uint) bool {
+	if (rule == DoubleRandom) {
+		return true
+	}
+	_, hasWay := WayActivity(way)
+
+	return rule == DoubleByWay && !hasWay
+}
+
 // ActivityMaxAge: only messages this fresh are credited, so nobody can
 // forward a backlog of old ones.
 const ActivityMaxAge = 60 * time.Minute
@@ -201,15 +258,6 @@ func ActivityIsFresh(sent time.Time, now time.Time) bool {
 	age := now.Sub(sent)
 
 	return age <= ActivityMaxAge && age >= -activityClockSkew
-}
-
-// ActivityMultiplier: the activity the fraction picked pays double.
-func ActivityMultiplier(activity Activity, doubled string) int64 {
-	if (doubled != "" && string(activity) == doubled) {
-		return 2
-	}
-
-	return 1
 }
 
 // ActivityKey identifies one game message: the same message forwarded

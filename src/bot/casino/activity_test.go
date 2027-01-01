@@ -151,9 +151,59 @@ func TestActivityIsFresh(t *testing.T) {
 	}
 }
 
-func TestActivityMultiplier(t *testing.T) {
-	if (ActivityMultiplier(ActivityWalk, "walk") != 2 || ActivityMultiplier(ActivityWork, "walk") != 1 || ActivityMultiplier(ActivityWork, "") != 1) {
-		t.Fatal("multiplier")
+func TestWayActivity(t *testing.T) {
+	// ⬛ and 🔲 (black first) walk; ⬜ and 🔳 (white first) work.
+	cases := map[uint]Activity{1: ActivityWalk, 3: ActivityWalk, 2: ActivityWork, 4: ActivityWork}
+	for way, want := range cases {
+		if got, ok := WayActivity(way); (!ok || got != want) {
+			t.Errorf("WayActivity(%d) = %q, %v; want %q", way, got, ok, want)
+		}
+	}
+	if _, ok := WayActivity(0); (ok) {
+		t.Fatal("no path has no activity")
+	}
+}
+
+func TestActivityDoubled(t *testing.T) {
+	heads := func() bool { return true }
+	tails := func() bool { return false }
+	noToss := func() bool { t.Fatal("tossed a coin the rule doesn't need"); return false }
+
+	cases := []struct {
+		name string
+		activity Activity
+		rule string
+		way uint
+		coin func() bool
+		want bool
+	}{
+		{"none", ActivityWalk, "", 1, noToss, false},
+		{"picked activity", ActivityWalk, "walk", 0, noToss, true},
+		{"other activity", ActivityWork, "walk", 0, noToss, false},
+		{"blackhat walks", ActivityWalk, DoubleByWay, 1, noToss, true},
+		{"blackhat works", ActivityWork, DoubleByWay, 3, noToss, false},
+		{"whitehat works", ActivityWork, DoubleByWay, 4, noToss, true},
+		{"no path, lucky", ActivityWork, DoubleByWay, 0, heads, true},
+		{"no path, unlucky", ActivityWalk, DoubleByWay, 0, tails, false},
+		{"random, lucky", ActivityWork, DoubleRandom, 2, heads, true},
+		{"random, unlucky", ActivityWalk, DoubleRandom, 1, tails, false},
+	}
+	for _, c := range cases {
+		if got := ActivityDoubled(c.activity, c.rule, c.way, c.coin); (got != c.want) {
+			t.Errorf("%s: doubled = %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	if (!DoubledByChance(DoubleRandom, 1) || !DoubledByChance(DoubleByWay, 0) || DoubledByChance(DoubleByWay, 2) || DoubledByChance("walk", 0)) {
+		t.Fatal("DoubledByChance")
+	}
+	for _, rule := range []string{"", "work", "walk", "way", "random"} {
+		if (!ValidDoublingRule(rule)) {
+			t.Errorf("%q refused", rule)
+		}
+	}
+	if (ValidDoublingRule("swim")) {
+		t.Fatal("unknown rule accepted")
 	}
 }
 

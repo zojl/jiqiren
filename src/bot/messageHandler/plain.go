@@ -236,17 +236,39 @@ func activityNote(result *plain.ActivityResponse) string {
 	case (!result.IsStored):
 		return "🎰 Не удалось зачислить, попробуйте позже."
 	case (result.Credit.Amount > 0):
-		note := fmt.Sprintf("🎰 +%d💵 в казино", result.Credit.Amount)
+		return fmt.Sprintf("🎰 +%d💵 в казино", result.Credit.Amount) + doublingNote(result)
+	case (result.Credit.Duplicate):
+		return "🎰 Уже засчитано."
+	}
+
+	return ""
+}
+
+// doublingNote tells how the fraction's doubling went for this message:
+// what paid double, or — when nothing did — what would have.
+func doublingNote(result *plain.ActivityResponse) string {
+	byChance := casino.DoubledByChance(result.Rule, result.Way)
+	if (len(result.Credit.Doubled) > 0) {
+		if (byChance) {
+			return " — 🍀 повезло, депозит удвоен"
+		}
+		note := ""
 		for _, activity := range result.Credit.Doubled {
 			note += " — ×2 за " + activityNames[activity]
 		}
-		// Sent another activity than the doubled one: tell which pays more.
-		if name, doubling := activityNamesFor[result.DoubledActivity]; (doubling && len(result.Credit.Doubled) == 0) {
-			note += "\nСейчас действует удвоение для " + name
-		}
 		return note
-	case (result.Credit.Duplicate):
-		return "🎰 Уже засчитано."
+	}
+
+	if (byChance) {
+		return "\nСейчас удвоение с шансом 50% — в этот раз не повезло"
+	}
+	if (result.Rule == casino.DoubleByWay) {
+		wayActivity, _ := casino.WayActivity(result.Way)
+		return "\nСейчас удвоение по пути: вашему — за " + activityNames[wayActivity]
+	}
+	if name, doubling := activityNamesFor[result.Rule]; (doubling) {
+		// Sent another activity than the doubled one: tell which pays more.
+		return "\nСейчас действует удвоение для " + name
 	}
 
 	return ""

@@ -34,7 +34,7 @@
 {{end}}
 
 <h2>×2 в казино</h2>
-<p class="hint">двойные деньги за пересланную боту активность</p>
+<p class="hint">двойные деньги за пересланную боту активность. По пути: блэкхэтам (⬛ 🔲) — за прогулку, вайтхэтам (⬜ 🔳) — за работу, без пути — с шансом 50%. Рандом: за любую активность с шансом 50%.</p>
 {{if .CanSetCasinoActivity}}
 <form method="post" action="/panel/fraction/casino-activity" class="casino-activity-picker">
   {{range .CasinoActivities}}<button type="submit" name="activity" value="{{.Value}}" class="btn{{if .Selected}} selected{{end}}">{{.Label}}</button>{{end}}

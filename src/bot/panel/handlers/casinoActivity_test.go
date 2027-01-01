@@ -21,7 +21,7 @@ func TestActivityOperationLabels(t *testing.T) {
 
 func TestCasinoActivityOptions(t *testing.T) {
 	options := casinoActivityOptions("walk")
-	if (len(options) != 3 || options[0].Value != "" || options[0].Selected || !options[2].Selected || options[2].Value != "walk") {
+	if (len(options) != 5 || options[0].Value != "" || options[0].Selected || !options[2].Selected || options[2].Value != "walk") {
 		t.Fatalf("options = %+v", options)
 	}
 	if (!casinoActivityOptions("")[0].Selected) {
