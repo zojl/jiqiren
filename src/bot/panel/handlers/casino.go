@@ -241,6 +241,15 @@ func casinoOperationLabel(kind string, battleDate *time.Time) string {
 	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindCryptoSell+":"); (ok) {
 		return "крипта: продажа " + symbol
 	}
+	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindOptionBet+":"); (ok) {
+		return "опцион: ставка " + symbol
+	}
+	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindOptionWin+":"); (ok) {
+		return "опцион: выигрыш " + symbol
+	}
+	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindOptionRefund+":"); (ok) {
+		return "опцион: возврат " + symbol
+	}
 	if symbol, ok := strings.CutPrefix(kind, model.CasinoKindLeverageOpen+":"); (ok) {
 		return "плечо: залог " + symbol
 	}

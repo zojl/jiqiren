@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"jiqiren/bot/database"
+	"jiqiren/bot/database/model"
 )
 
 // Casino leaderboards. Who a player is — name, fraction icon, level —
@@ -72,6 +73,7 @@ const (
 	CasinoGameSlots = "slots"
 	CasinoGameLottery = "lottery"
 	CasinoGameBingo = "bingo"
+	CasinoGameOptions = "options"
 )
 
 type CasinoTopWin struct {
@@ -103,6 +105,9 @@ func FindTopCasinoWins(since time.Time, limit int) ([]CasinoTopWin, error) {
 			UNION ALL
 			SELECT user_id, '`+CasinoGameBingo+`', stake, payout, created
 			FROM casino_bingo_games WHERE created >= ? AND payout > stake
+			UNION ALL
+			SELECT user_id, '`+CasinoGameOptions+`', stake, payout, settled
+			FROM casino_option_bets WHERE settled >= ? AND status = '`+model.OptionStatusWon+`'
 		)
 		SELECT wins.user_id, wins.game, wins.stake, wins.payout, wins.payout - wins.stake AS net, wins.created,
 			`+latestPlayerColumns+`
@@ -110,7 +115,7 @@ func FindTopCasinoWins(since time.Time, limit int) ([]CasinoTopWin, error) {
 		`+latestPlayerJoin("wins.user_id")+`
 		ORDER BY net DESC, wins.created
 		LIMIT ?
-	`, since, since, since, since, limit).Scan(&rows).Error
+	`, since, since, since, since, since, limit).Scan(&rows).Error
 
 	return rows, err
 }

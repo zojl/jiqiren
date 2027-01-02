@@ -1482,3 +1482,16 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
   .bingo-ball.bingo-roll, .bingo-cell.bingo-pop { animation: none; }
   .bingo-cell.bingo-near { animation: none; box-shadow: inset 0 0 0 2px var(--warn); }
 }
+
+/* Binary options */
+.options { margin-top: 32px; }
+.options-offer { margin: 8px 0; }
+.options-bet { min-width: 12em; }
+.options-up:not(:disabled) { border-color: var(--success); color: var(--success); }
+.options-down:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+.options-timer { height: 3px; margin-top: 8px; max-width: 26em; background: var(--border); }
+.options-timer-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
+td.options-running { color: var(--warn); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .options-timer-bar { transition: none; }
+}

@@ -100,6 +100,8 @@ func NewRouter() chi.Router {
 		r.Post("/casino/crypto/leverage/open", handlers.LeverageOpen)
 		r.Post("/casino/crypto/leverage/close", handlers.LeverageClose)
 		r.Post("/casino/crypto/trade", handlers.CryptoTrade)
+		r.Get("/casino/crypto/options", handlers.OptionState)
+		r.Post("/casino/crypto/options/bet", handlers.OptionBet)
 		r.Get("/casino/top", handlers.CasinoTop)
 
 		r.Get("/fraction", handlers.FractionPage)

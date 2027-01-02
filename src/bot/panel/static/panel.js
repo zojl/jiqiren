@@ -2527,6 +2527,8 @@ function casinoSha256Hex(text) {
     chart.trades.forEach(function (trade) { prices.push(trade.price); });
     var positions = chart.positions || [];
     positions.forEach(function (position) { prices.push(position.entry); });
+    var optionBets = chart.options || [];
+    optionBets.forEach(function (bet) { prices.push(bet.threshold); });
     var minValue = Math.min.apply(null, prices);
     var maxValue = Math.max.apply(null, prices);
     // A liquidation level joins the scale only when it's near: a far one
@@ -2584,6 +2586,13 @@ function casinoSha256Hex(text) {
         var above = position.liquidation > maxValue;
         parts.push('<text x="' + (width - padding.right - 4) + '" y="' + (above ? padding.top + 10 : height - padding.bottom - 4) + '" text-anchor="end" font-size="11" fill="' + themeDanger + '">' + label + (above ? " ↑" : " ↓") + "</text>");
       }
+    });
+
+    // A running option bet: the line its price has to pass.
+    optionBets.forEach(function (bet) {
+      var oy = scaleY(bet.threshold);
+      parts.push('<line x1="' + padding.left + '" y1="' + oy + '" x2="' + (width - padding.right) + '" y2="' + oy + '" stroke="' + themeWarn + '" stroke-dasharray="3,3" opacity="0.9" />');
+      parts.push('<text x="' + (padding.left + 4) + '" y="' + (bet.isUp ? oy - 4 : oy + 12) + '" font-size="11" fill="' + themeWarn + '">' + bet.label + " " + usd(bet.threshold) + "</text>");
     });
 
     parts.push('<g class="hover-guide" style="display:none"><line class="hover-line" x1="0" y1="' + padding.top + '" x2="0" y2="' + (height - padding.bottom) + '" stroke="currentColor" opacity="0.5" stroke-dasharray="3,3" />' +
@@ -3477,4 +3486,211 @@ function casinoSha256Hex(text) {
     layout([null]);
   }
   renderControls();
+})();
+
+// Binary options: a new fork every 5 s, bets on it, and the viewer's bets
+// counting down to their finish. The page asks for the state right after
+// each tick; countdowns run on the server's clock.
+(function () {
+  var root = document.querySelector("[data-options]");
+  if (!root) {
+    return;
+  }
+  var page = document.querySelector("[data-crypto]") || document;
+
+  var ROUND_MS = 5000;
+  var symbol = root.querySelector("[data-option-symbol]").getAttribute("data-option-symbol");
+  var state = null;
+  var offset = 0; // server clock − ours
+  var busy = false;
+  var timer = null;
+  var seenSettled = null; // ids of decided bets already shown
+
+  var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
+  var stakeInput = root.querySelector('input[name="optionStake"]');
+  var betButtons = root.querySelectorAll("[data-option-side]");
+
+  function now() {
+    return Date.now() + offset;
+  }
+
+  function stake() {
+    var value = parseInt(stakeInput.value, 10);
+    return value >= 1 ? value : 0;
+  }
+
+  function seconds(ms) {
+    return Math.max(0, Math.ceil(ms / 1000));
+  }
+
+  function renderOffer() {
+    var round = state && state.round;
+    var open = round && now() < round.closes;
+    if (round) {
+      field("upper").textContent = round.upper;
+      field("lower").textContent = round.lower;
+      field("offerHead").textContent = symbol + " сейчас " + round.price + " · где будет в " + round.finishLabel + "? " +
+        (open ? "ставки ещё " + seconds(round.closes - now()) + " с" : "новая вилка…");
+      field("timerBar").style.width = open ? Math.max(0, (round.closes - now()) / ROUND_MS * 100) + "%" : "0";
+    } else {
+      field("upper").textContent = "—";
+      field("lower").textContent = "—";
+      field("offerHead").textContent = "вилка появится через пару секунд…";
+      field("timerBar").style.width = "0";
+    }
+    betButtons.forEach(function (button) {
+      button.disabled = busy || !open || stake() === 0;
+    });
+  }
+
+  function cell(row, text, className) {
+    var td = document.createElement("td");
+    if (className) {
+      td.className = className;
+    }
+    td.textContent = text;
+    row.appendChild(td);
+    return td;
+  }
+
+  function renderBets() {
+    var body = field("optionBets");
+    body.textContent = "";
+    if (!state) {
+      return;
+    }
+    state.open.forEach(function (bet) {
+      var row = document.createElement("tr");
+      cell(row, bet.bet, "nowrap");
+      cell(row, bet.stake + "💵");
+      cell(row, bet.startPrice);
+      cell(row, bet.finishLabel);
+      var left = bet.finish - now();
+      cell(row, left > 0 ? "⏳ " + seconds(left) + " с" : "считаем…", "options-running");
+      body.appendChild(row);
+    });
+    state.settled.forEach(function (bet) {
+      var row = document.createElement("tr");
+      cell(row, bet.bet, "nowrap");
+      cell(row, bet.stake + "💵");
+      cell(row, bet.startPrice);
+      cell(row, bet.finishLabel + (bet.finishPrice ? " · " + bet.finishPrice : ""), "nowrap");
+      cell(row, bet.status === "возврат" ? "возврат" : bet.net + "💵", bet.isWin ? "casino-credit" : "casino-debit");
+      body.appendChild(row);
+    });
+    field("noBets").hidden = state.open.length + state.settled.length > 0;
+  }
+
+  // apply takes a fresh state: the balance flashes for a bet that has
+  // just been decided since the last one.
+  function apply(json) {
+    offset = json.now - Date.now();
+    var flash = null;
+    var ids = {};
+    json.settled.forEach(function (bet) {
+      ids[bet.id] = true;
+      if (seenSettled && !seenSettled[bet.id]) {
+        flash = bet.isWin ? "win" : (flash || "loss");
+      }
+    });
+    var hadOpen = state && state.open.length > 0;
+    seenSettled = ids;
+    state = json;
+    casinoShowBalance(page, json.balanceRaw, flash);
+    document.dispatchEvent(new CustomEvent("casino-balance", { detail: json.balanceRaw }));
+    if (flash || (hadOpen && json.open.length === 0)) {
+      document.dispatchEvent(new CustomEvent("casino-crypto-trade", { detail: symbol }));
+    }
+    renderOffer();
+    renderBets();
+  }
+
+  // load asks for the state, then again right after the next tick — or
+  // in a second, while the coin's first round is still on its way.
+  function load() {
+    clearTimeout(timer);
+    fetch(root.getAttribute("data-state-url") + "?symbol=" + encodeURIComponent(symbol), { credentials: "same-origin" })
+      .then(function (response) { return response.json(); })
+      .then(function (json) {
+        if (!json.error) {
+          apply(json);
+        }
+      })
+      .catch(function () {})
+      .then(function () {
+        var wait = 1000;
+        if (state && state.round && state.round.closes > now()) {
+          wait = state.round.closes - now() + 400;
+        }
+        timer = setTimeout(load, document.hidden ? Math.max(wait, ROUND_MS) : wait);
+      });
+  }
+
+  betButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var round = state && state.round;
+      if (busy || !round || stake() === 0) {
+        return;
+      }
+      busy = true;
+      renderOffer();
+      fetch(root.getAttribute("data-bet-url"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: casinoRandomClientSeed(), symbol: symbol, side: button.getAttribute("data-option-side"), stake: stake(), round: round.start })
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (json) {
+          if (json.error) {
+            if (json.round) {
+              state.round = json.round;
+            }
+            throw new Error(json.error);
+          }
+          state.open.push(json.bet);
+          state.open.sort(function (a, b) { return a.finish - b.finish; });
+          casinoShowBalance(page, json.balanceRaw);
+          document.dispatchEvent(new CustomEvent("casino-balance", { detail: json.balanceRaw }));
+          document.dispatchEvent(new CustomEvent("casino-crypto-trade", { detail: symbol }));
+          renderBets();
+        })
+        .catch(function (error) {
+          showErrorPopup(error && error.message ? error.message : "Не удалось сделать ставку");
+        })
+        .then(function () {
+          busy = false;
+          renderOffer();
+        });
+    });
+  });
+
+  root.querySelectorAll("[data-option-symbol]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      symbol = button.getAttribute("data-option-symbol");
+      root.querySelectorAll("[data-option-symbol]").forEach(function (other) {
+        other.classList.toggle("selected", other === button);
+      });
+      if (state) {
+        state.round = null;
+      }
+      renderOffer();
+      load();
+    });
+  });
+
+  stakeInput.addEventListener("input", renderOffer);
+  setInterval(function () {
+    renderOffer();
+    if (state && state.open.length) {
+      renderBets();
+    }
+  }, 250);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) {
+      load();
+    }
+  });
+
+  load();
 })();

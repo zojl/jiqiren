@@ -261,3 +261,58 @@ type CasinoBingoGame struct {
 	Payout int64 `gorm:"not null"`
 	Created time.Time `gorm:"autoCreateTime;index:idx_casino_bingo_games_user_created,priority:2"`
 }
+
+// Binary option ledger kinds carry the coin: "option_bet:BTC".
+const (
+	CasinoKindOptionBet = "option_bet"
+	CasinoKindOptionWin = "option_win"
+	CasinoKindOptionRefund = "option_refund"
+)
+
+const (
+	OptionStatusOpen = "open"
+	OptionStatusWon = "won"
+	OptionStatusLost = "lost"
+	OptionStatusRefunded = "refunded"
+)
+
+// CasinoOptionTick is a spot price at a tick of the option round grid
+// (casino.OptionRoundEvery) that some bet starts or finishes on — kept
+// only for those, so every bet can be checked against the prices it was
+// decided by.
+type CasinoOptionTick struct {
+	Id uint `gorm:"primaryKey"`
+	Symbol string `gorm:"not null;size:8;uniqueIndex:idx_casino_option_ticks_symbol_at,priority:1"`
+	At time.Time `gorm:"not null;uniqueIndex:idx_casino_option_ticks_symbol_at,priority:2"`
+	Price string `gorm:"not null;size:32"`
+	Created time.Time `gorm:"autoCreateTime"`
+}
+
+// CasinoOptionBet is one binary option bet (see casino/option.go): Stake
+// on the price of Symbol being above Upper (Side "up") or below Lower
+// ("down") at FinishAt, the fork of the round started at StartAt from
+// StartPrice. Placing debits Stake; a win credits Payout (2 × Stake), a
+// refund the Stake back. RequestId, unique per player, makes a repeated
+// request replay the bet.
+type CasinoOptionBet struct {
+	Id uint `gorm:"primaryKey"`
+	UserId uint `gorm:"not null;index:idx_casino_option_bets_user_created,priority:1;uniqueIndex:idx_casino_option_bets_request,priority:1"`
+	User *User `gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
+	RequestId string `gorm:"not null;size:64;uniqueIndex:idx_casino_option_bets_request,priority:2"`
+	Symbol string `gorm:"not null;size:8"`
+	Side string `gorm:"not null;size:4"`
+	Stake int64 `gorm:"not null"`
+	StartAt time.Time `gorm:"not null"`
+	FinishAt time.Time `gorm:"not null;index:idx_casino_option_bets_status_finish,priority:2"`
+	StartPrice string `gorm:"not null;size:32"`
+	Upper string `gorm:"not null;size:32"`
+	Lower string `gorm:"not null;size:32"`
+	Status string `gorm:"not null;size:10;index:idx_casino_option_bets_status_finish,priority:1"`
+	FinishPrice string `gorm:"not null;size:32;default:''"`
+	// FinishTickAt: the tick it was settled by — its finish, or the first
+	// tick after with a price, if the finish had none.
+	FinishTickAt *time.Time `gorm:"null"`
+	Payout int64 `gorm:"not null;default:0"`
+	Created time.Time `gorm:"autoCreateTime;index:idx_casino_option_bets_user_created,priority:2"`
+	Settled *time.Time `gorm:"null;index:idx_casino_option_bets_settled"`
+}

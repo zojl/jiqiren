@@ -321,13 +321,39 @@ type cryptoChartResponse struct {
 	Points []cryptoChartPoint `json:"points"`
 	Trades []cryptoChartTrade `json:"trades"`
 	Positions []cryptoChartPosition `json:"positions"`
+	Options []cryptoChartOption `json:"options"`
+}
+
+// cryptoChartOption: a running option bet on the charted coin — the
+// threshold it has to pass, and by when.
+type cryptoChartOption struct {
+	Threshold float64 `json:"threshold"`
+	IsUp bool `json:"isUp"`
+	Label string `json:"label"`
+}
+
+func buildChartOptions(open []model.CasinoOptionBet, symbol string) []cryptoChartOption {
+	chartOptions := []cryptoChartOption{}
+	for _, bet := range open {
+		if (bet.Symbol != symbol) {
+			continue
+		}
+		view := buildOptionBetView(bet)
+		arrow := "▼"
+		if (view.IsUp) {
+			arrow = "▲"
+		}
+		chartOptions = append(chartOptions, cryptoChartOption{Threshold: view.Threshold, IsUp: view.IsUp, Label: arrow + " до " + view.FinishLabel})
+	}
+
+	return chartOptions
 }
 
 // buildCryptoChart keeps the candles and the player's trades within
 // [from, to], times in milliseconds for the page, and ends the line on
 // current — the live price — when there is one.
 func buildCryptoChart(history []coinbase.Candle, trades []model.CasinoCryptoTrade, current *coinbase.Price, from time.Time, to time.Time) cryptoChartResponse {
-	chart := cryptoChartResponse{From: from.UnixMilli(), To: to.UnixMilli(), Points: []cryptoChartPoint{}, Trades: []cryptoChartTrade{}, Positions: []cryptoChartPosition{}}
+	chart := cryptoChartResponse{From: from.UnixMilli(), To: to.UnixMilli(), Points: []cryptoChartPoint{}, Trades: []cryptoChartTrade{}, Positions: []cryptoChartPosition{}, Options: []cryptoChartOption{}}
 	for _, candle := range history {
 		if (!candle.Time.Before(from) && !candle.Time.After(to)) {
 			chart.Points = append(chart.Points, cryptoChartPoint{At: candle.Time.UnixMilli(), Price: candle.Close})
@@ -397,6 +423,9 @@ func CryptoChart(w http.ResponseWriter, r *http.Request) {
 	chart := buildCryptoChart(history, trades, current, from, to)
 	if open, err := repository.FindOpenLeveragePositions(user.Id); (err == nil) {
 		chart.Positions = buildChartPositions(open, symbol, to)
+	}
+	if bets, err := repository.FindOpenOptionBets(user.Id); (err == nil) {
+		chart.Options = buildChartOptions(bets, symbol)
 	}
 
 	json.NewEncoder(w).Encode(chart)

@@ -40,6 +40,8 @@ func GetAllModels() []interface{} {
 		CasinoCryptoHolding{},
 		CasinoCryptoTrade{},
 		CasinoLeveragePosition{},
+		CasinoOptionTick{},
+		CasinoOptionBet{},
 	}
 }
 
