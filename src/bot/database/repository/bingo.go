@@ -26,7 +26,7 @@ type BingoPlayResult struct {
 	Replayed bool
 }
 
-// PlayBingo buys count cards (1–4) at price each on the seed whose hash
+// PlayBingo buys count cards (1–6) at price each on the seed whose hash
 // the player was shown and plays them, all in one locked transaction:
 // take the seed, draw the balls and cards, debit the whole stake, pay the
 // prize, store the game with the revealed seed and replace the seed. Any

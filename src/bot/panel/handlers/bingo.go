@@ -174,7 +174,7 @@ type bingoPlayResponse struct {
 	Replayed bool `json:"replayed,omitempty"`
 }
 
-// BingoPlay plays 1–4 cards — JSON only, like RouletteSpin. The game is
+// BingoPlay plays 1–6 cards — JSON only, like RouletteSpin. The game is
 // settled right away; the balls rolling out is only how the page shows it.
 func BingoPlay(w http.ResponseWriter, r *http.Request) {
 	user := requireCasino(w, r)

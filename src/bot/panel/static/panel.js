@@ -3508,7 +3508,7 @@ function casinoSha256Hex(text) {
 
     var serverSeed = verifyInputs.serverSeed.value;
     var clientSeed = verifyInputs.clientSeed.value;
-    var cardCount = Math.min(4, Math.max(1, parseInt(verifyInputs.count.value, 10) || 1));
+    var cardCount = Math.min(6, Math.max(1, parseInt(verifyInputs.count.value, 10) || 1));
     var draws = parseInt(root.getAttribute("data-draws"), 10);
     var expectedHash = verifyInputs.serverSeedHash.value.trim().toLowerCase();
 

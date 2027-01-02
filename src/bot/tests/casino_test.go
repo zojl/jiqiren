@@ -1571,8 +1571,8 @@ func TestBingoRefusalKeepsTheSeed(t *testing.T) {
 	if _, err := repository.PlayBingo(user.Id, strings.Repeat("0", 64), "seed", 1, 1); (!errors.Is(err, repository.ErrSeedChanged)) {
 		t.Fatalf("stale hash: err = %v", err)
 	}
-	if _, err := repository.PlayBingo(user.Id, shown, "seed", 1, 5); (err == nil) {
-		t.Fatal("five cards accepted")
+	if _, err := repository.PlayBingo(user.Id, shown, "seed", 1, casino.BingoMaxCards+1); (err == nil) {
+		t.Fatal("more cards than allowed accepted")
 	}
 	games, _ := repository.FindBingoGames(user.Id, 10)
 	if (len(games) != 0) {

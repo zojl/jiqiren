@@ -24,7 +24,7 @@ import (
 
 const BingoNumbers = 75
 const BingoDraws = 35
-const BingoMaxCards = 4
+const BingoMaxCards = 6
 
 const bingoSize = 5
 const bingoColumnSpan = BingoNumbers / bingoSize
@@ -97,11 +97,11 @@ func BingoMultiplier(lines int) int64 {
 	return multiplier
 }
 
-// maxBingoPrice keeps four ×10 000 cards far from int64 overflow.
+// maxBingoPrice keeps six ×10 000 cards far from int64 overflow.
 const maxBingoPrice = int64(100_000_000_000_000)
 
 var ErrBadBingoPrice = errors.New("цена карточки — целое число от 1")
-var ErrBadBingoCount = errors.New("карточек за раз — от 1 до 4")
+var ErrBadBingoCount = errors.New("карточек за раз — от 1 до 6")
 
 func ValidBingoPrice(price int64) error {
 	if (price < 1 || price > maxBingoPrice) {
