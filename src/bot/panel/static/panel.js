@@ -842,6 +842,62 @@ function casinoTeaseCurve(total, crawl, fast, slow) {
   };
 }
 
+// casinoFillCode puts a game's verifier fields into its Python code's
+// data-code-field spans — the game being checked, ready to copy and run.
+function casinoFillCode(root) {
+  root.querySelectorAll("[data-code-field]").forEach(function (span) {
+    var input = root.querySelector('input[name="' + span.getAttribute("data-code-field") + '"]');
+    if (!input || input.value === "") {
+      return;
+    }
+    span.textContent = input.type === "number" ? String(parseInt(input.value, 10) || 0) : JSON.stringify(input.value);
+  });
+}
+
+// Every verifier's Python code gets a "скопировать" button in its corner,
+// and follows what's typed into the fields above it.
+(function () {
+  document.querySelectorAll("pre.roulette-code").forEach(function (pre) {
+    var wrap = document.createElement("div");
+    wrap.className = "casino-code";
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+    var copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn casino-code-copy";
+    copy.textContent = "скопировать";
+    wrap.appendChild(copy);
+    copy.addEventListener("click", function () {
+      var done = function () {
+        copy.textContent = "скопировано ✓";
+        setTimeout(function () { copy.textContent = "скопировать"; }, 1500);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(pre.textContent).then(done, function () { selectCode(pre); });
+      } else {
+        selectCode(pre);
+      }
+    });
+  });
+
+  // Without the clipboard API (plain http), select the code for Ctrl+C.
+  function selectCode(pre) {
+    var range = document.createRange();
+    range.selectNodeContents(pre);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  document.querySelectorAll(".roulette-fairness").forEach(function (details) {
+    details.addEventListener("input", function (event) {
+      if (event.target.name && event.target.name.indexOf("verify") === 0) {
+        casinoFillCode(details);
+      }
+    });
+  });
+})();
+
 function casinoSha256Hex(text) {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(casinoHex);
 }
@@ -1203,6 +1259,7 @@ function casinoSha256Hex(text) {
   };
 
   function verify() {
+    casinoFillCode(root);
     var out = field("verifyResult");
     if (!window.crypto || !crypto.subtle) {
       out.textContent = "Проверка в браузере работает только по https";
@@ -1554,6 +1611,7 @@ function casinoSha256Hex(text) {
   };
 
   function verify() {
+    casinoFillCode(root);
     var out = field("verifyResult");
     if (!window.crypto || !crypto.subtle) {
       out.textContent = "Проверка в браузере работает только по https";
@@ -2227,6 +2285,7 @@ function casinoSha256Hex(text) {
   }
 
   function verify() {
+    casinoFillCode(root);
     var out = field("verifyResult");
     if (!window.crypto || !crypto.subtle) {
       out.textContent = "Проверка в браузере работает только по https";
@@ -3440,6 +3499,7 @@ function casinoSha256Hex(text) {
   var expected = null; // { balls, lines } as stored, when checking a game from the history
 
   function verify() {
+    casinoFillCode(root);
     var out = field("verifyResult");
     if (!window.crypto || !crypto.subtle) {
       out.textContent = "Проверка в браузере работает только по https";

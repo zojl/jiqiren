@@ -136,6 +136,8 @@ type slotsPageData struct {
 	StripsJson string
 	LinesJson string
 	Strips [3]string
+	// StripLetters: the strips as their letters, for the Python verifier.
+	StripLetters [3]string
 	Paytable []slotsPayView
 	Spins []slotsSpinView
 	LineCounts []int
@@ -186,6 +188,7 @@ func SlotsPage(w http.ResponseWriter, r *http.Request) {
 	strips := [3][]string{}
 	for reel, strip := range casino.SlotsStrips {
 		data.Strips[reel] = slotsEmojiString(strip, jackpotIcon)
+		data.StripLetters[reel] = strip
 		for i := 0; i < len(strip); i++ {
 			strips[reel] = append(strips[reel], slotsEmoji(strip[i], jackpotIcon))
 		}

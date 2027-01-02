@@ -129,6 +129,9 @@
     </div>
     <p class="hint">То же на Python:</p>
 <pre class="roulette-code">import hmac, hashlib
+server_seed = <span data-code-field="verifyServerSeed">"…"</span>  # серверный сид из истории
+shown_hash = <span data-code-field="verifyServerSeedHash">"…"</span>  # хеш, показанный до игры
+client_seed = <span data-code-field="verifyClientSeed">"…"</span>
 def spin(server_seed, client_seed):
     r = 0
     while True:
@@ -139,7 +142,8 @@ def spin(server_seed, client_seed):
             if v &lt; 4294967289:
                 return v % 37
         r += 1
-# хеш: hashlib.sha256(server_seed.encode()).hexdigest()</pre>
+print("хеш совпал:", hashlib.sha256(server_seed.encode()).hexdigest() == shown_hash)
+print("выпало:", spin(server_seed, client_seed))</pre>
   </details>
 
   <h2>последние спины</h2>
@@ -222,10 +226,18 @@ def spin(server_seed, client_seed):
     <p class="slots-strips">{{range .Strips}}{{.}}<br>{{end}}</p>
     <p class="hint">То же на Python:</p>
 <pre class="roulette-code">import hmac, hashlib
+server_seed = <span data-code-field="verifyServerSeed">"…"</span>  # серверный сид из истории
+shown_hash = <span data-code-field="verifyServerSeedHash">"…"</span>  # хеш, показанный до игры
+client_seed = <span data-code-field="verifyClientSeed">"…"</span>
+STRIPS = [{{range $i, $s := .StripLetters}}{{if $i}}, {{end}}"{{$s}}"{{end}}]  # J — иконка фракции, D 💎, L 💻, C 🆒, B 📦, X 💡, Z 🛌
 def stops(server_seed, client_seed):
     d = hmac.new(server_seed.encode(), client_seed.encode(), hashlib.sha256).digest()
     return [int.from_bytes(d[i*4:i*4+4], "big") % 32 for i in range(3)]
-# хеш: hashlib.sha256(server_seed.encode()).hexdigest()</pre>
+print("хеш совпал:", hashlib.sha256(server_seed.encode()).hexdigest() == shown_hash)
+s = stops(server_seed, client_seed)
+print("позиции барабанов:", s)
+for row in range(3):
+    print(" ".join(STRIPS[reel][(s[reel] + row) % 32] for reel in range(3)))</pre>
   </details>
 
   <h2>последние спины</h2>
@@ -300,6 +312,10 @@ def stops(server_seed, client_seed):
     </div>
     <p class="hint">То же на Python (J — иконка фракции, D 💎, L 💻, C 🆒, B 📦, X 💡, Z 🛌):</p>
 <pre class="roulette-code">import hmac, hashlib
+server_seed = <span data-code-field="verifyServerSeed">"…"</span>  # серверный сид из истории
+shown_hash = <span data-code-field="verifyServerSeedHash">"…"</span>  # хеш, показанный до игры
+client_seed = <span data-code-field="verifyClientSeed">"…"</span>
+index = <span data-code-field="verifyIndex">0</span>  # билет в покупке, с нуля
 def stream(s, msg):
     block = 0
     while True:
@@ -333,7 +349,12 @@ def ticket(s, c, i=0):  # i — билет в покупке
     for i in range(8, 0, -1):
         j = below(it, i + 1)
         cells[i], cells[j] = cells[j], cells[i]
-    return num, "".join(cells), prize[1] if prize else 0</pre>
+    return num, "".join(cells), prize[1] if prize else 0
+print("хеш совпал:", hashlib.sha256(server_seed.encode()).hexdigest() == shown_hash)
+num, cells, multiplier = ticket(server_seed, client_seed, index)
+print("билет №", num, "· выплата ×", multiplier)
+for row in range(3):
+    print(" ".join(cells[row*3:row*3+3]))</pre>
   </details>
 
   <h2>последние билеты</h2>
@@ -596,6 +617,10 @@ def ticket(s, c, i=0):  # i — билет в покупке
     </div>
     <p class="hint">То же на Python:</p>
 <pre class="roulette-code">import hmac, hashlib
+server_seed = <span data-code-field="verifyServerSeed">"…"</span>  # серверный сид из истории
+shown_hash = <span data-code-field="verifyServerSeedHash">"…"</span>  # хеш, показанный до игры
+client_seed = <span data-code-field="verifyClientSeed">"…"</span>
+cards = <span data-code-field="verifyCount">1</span>  # сколько карточек было в игре
 def stream(s, msg):
     block = 0
     while True:
@@ -629,7 +654,15 @@ def card(s, c, i):  # i — карточка в покупке
 LINES = [[r*5+c for c in range(5)] for r in range(5)] + [[r*5+c for r in range(5)] for c in range(5)] + [[0,6,12,18,24], [4,8,12,16,20]]
 def lines(cells, drawn):
     d = set(drawn) | {0}
-    return sum(all(cells[x] in d for x in l) for l in LINES)</pre>
+    return sum(all(cells[x] in d for x in l) for l in LINES)
+print("хеш совпал:", hashlib.sha256(server_seed.encode()).hexdigest() == shown_hash)
+drawn = balls(server_seed, client_seed)
+print("шары:", drawn)
+for i in range(cards):
+    k = card(server_seed, client_seed, i)
+    print(f"карточка {i}: линий {lines(k, drawn)}")
+    for row in range(5):
+        print("   ", " ".join(f"{x:2}" if x else " ★" for x in k[row*5:row*5+5]))</pre>
   </details>
 
   <h2>последние игры</h2>

@@ -1511,3 +1511,8 @@ td.options-running { color: var(--warn); white-space: nowrap; }
 .options-live-price { font-size: 1.4em; font-weight: bold; }
 .options-live-price.options-inside { color: var(--warn); }
 .options-live-svg { width: 100%; height: 170px; display: block; color: var(--dim); }
+
+/* A verifier's Python code, with its copy button in the corner. */
+.casino-code { position: relative; }
+.casino-code .casino-code-copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 0.8em; opacity: 0.85; }
+.casino-code .casino-code-copy:hover { opacity: 1; }
