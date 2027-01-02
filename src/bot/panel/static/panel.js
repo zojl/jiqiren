@@ -2979,8 +2979,8 @@ function casinoSha256Hex(text) {
     }
     LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
   })();
-  var STEP_MS = 110; // between balls
-  var TEASE_MS = 380; // …while some card is one number away from a line
+  var STEP_MS = 300; // between balls
+  var TEASE_MS = 700; // …while some card is one number away from a line
 
   var balance = parseInt(root.getAttribute("data-balance"), 10) || 0;
   var seedHash = root.getAttribute("data-seed-hash");
@@ -3038,9 +3038,9 @@ function casinoSha256Hex(text) {
       card.el.className = "bingo-card";
       var grid = document.createElement("div");
       grid.className = "bingo-grid";
-      LETTERS.split("").forEach(function (letter) {
+      LETTERS.split("").forEach(function (letter, column) {
         var head = document.createElement("div");
-        head.className = "bingo-head";
+        head.className = "bingo-head bingo-col-" + column;
         head.textContent = letter;
         grid.appendChild(head);
       });
@@ -3114,10 +3114,30 @@ function casinoSha256Hex(text) {
     return any;
   }
 
+  // column: 0 for B … 4 for O — each has its colour (.bingo-col-N).
+  function column(number) {
+    return Math.floor((number - 1) / 15);
+  }
+
+  // showBall: the letter small on top, the number big — on a ball in its
+  // column's colour, like a real one.
   function showBall(number) {
     var ball = field("ball");
-    ball.textContent = number ? ballLabel(number) : "?";
-    ball.classList.remove("bingo-roll");
+    ball.textContent = "";
+    ball.className = "bingo-ball bingo-ball-current" + (number ? " bingo-col-" + column(number) : "");
+    if (number) {
+      var letter = document.createElement("span");
+      letter.className = "bingo-ball-letter";
+      letter.textContent = LETTERS.charAt(column(number));
+      var digits = document.createElement("span");
+      digits.className = "bingo-ball-number";
+      digits.textContent = number;
+      ball.appendChild(letter);
+      ball.appendChild(digits);
+      ball.setAttribute("aria-label", ballLabel(number));
+    } else {
+      ball.textContent = "?";
+    }
     if (number) {
       ball.offsetWidth; // restart the animation
       ball.classList.add("bingo-roll");
@@ -3126,7 +3146,7 @@ function casinoSha256Hex(text) {
 
   function addChip(number) {
     var chip = document.createElement("span");
-    chip.className = "bingo-chip";
+    chip.className = "bingo-chip bingo-col-" + column(number);
     chip.textContent = number;
     field("drawn").appendChild(chip);
   }

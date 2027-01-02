@@ -1407,19 +1407,30 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 /* Bingo */
 .bingo-machine { margin: 16px 0; }
 .bingo-draw { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+/* Balls are coloured by column, as real ones are: B blue, I red,
+   N purple (white wouldn't show on a light theme), G green, O orange. */
+.bingo-col-0 { --ball: #3b82f6; }
+.bingo-col-1 { --ball: #ef4444; }
+.bingo-col-2 { --ball: #a855f7; }
+.bingo-col-3 { --ball: #22c55e; }
+.bingo-col-4 { --ball: #f59e0b; }
 .bingo-ball {
   flex: none;
   width: 56px;
   height: 56px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  border: 2px solid var(--accent);
-  background: var(--surface);
-  color: var(--accent);
+  border: 2px solid var(--ball, var(--accent));
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ball, var(--surface)) 35%, var(--surface)), var(--surface) 75%);
+  color: var(--fg);
   font-weight: bold;
+  line-height: 1;
 }
+.bingo-ball-letter { font-size: 0.65em; color: var(--ball); }
+.bingo-ball-number { font-size: 1.35em; }
 .bingo-ball.bingo-roll { animation: bingo-roll 0.25s ease-out; }
 @keyframes bingo-roll {
   from { transform: translateX(-24px) rotate(-180deg) scale(0.6); opacity: 0; }
@@ -1433,7 +1444,7 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ball, var(--border));
   border-radius: 11px;
   font-size: 0.75em;
   color: var(--dim);
@@ -1444,7 +1455,7 @@ table.roulette-history td.slots-mini { white-space: nowrap; }
 .bingo-card { padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .bingo-card-win { border-color: var(--accent); }
 .bingo-grid { display: grid; grid-template-columns: repeat(5, var(--bingo-cell)); gap: 4px; }
-.bingo-head { text-align: center; color: var(--accent); font-weight: bold; }
+.bingo-head { text-align: center; color: var(--ball, var(--accent)); font-weight: bold; }
 .bingo-cell {
   height: var(--bingo-cell);
   display: flex;
