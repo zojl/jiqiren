@@ -145,10 +145,10 @@ func TestActivityPhrasesAreDistinct(t *testing.T) {
 
 func TestActivityIsFresh(t *testing.T) {
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
-	if (!ActivityIsFresh(now.Add(-60*time.Minute), now) || !ActivityIsFresh(now.Add(time.Minute), now)) {
-		t.Fatal("a message within the hour should be fresh")
+	if (!ActivityIsFresh(now.Add(-6*time.Hour), now) || !ActivityIsFresh(now.Add(-5*time.Hour), now) || !ActivityIsFresh(now.Add(time.Minute), now)) {
+		t.Fatal("a message within six hours should be fresh")
 	}
-	if (ActivityIsFresh(now.Add(-61*time.Minute), now) || ActivityIsFresh(now.Add(10*time.Minute), now)) {
+	if (ActivityIsFresh(now.Add(-6*time.Hour-time.Minute), now) || ActivityIsFresh(now.Add(10*time.Minute), now)) {
 		t.Fatal("an old or far-future message should not be fresh")
 	}
 }

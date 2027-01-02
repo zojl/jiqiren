@@ -232,7 +232,7 @@ func activityNote(result *plain.ActivityResponse) string {
 	case (!result.IsUserExist):
 		return "🎰 Не засчитано — сначала отправьте боту профиль."
 	case (result.IsStale):
-		return "🎰 Не засчитано — сообщение старше часа."
+		return "🎰 Не засчитано — сообщение старше 6 часов."
 	case (!result.IsStored):
 		return "🎰 Не удалось зачислить, попробуйте позже."
 	case (result.Credit.Amount > 0):

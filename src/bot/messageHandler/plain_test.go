@@ -79,7 +79,7 @@ func TestActivityNote(t *testing.T) {
 		want string
 	}{
 		{&plain.ActivityResponse{}, "🎰 Не засчитано — сначала отправьте боту профиль."},
-		{&plain.ActivityResponse{IsUserExist: true, IsStale: true}, "🎰 Не засчитано — сообщение старше часа."},
+		{&plain.ActivityResponse{IsUserExist: true, IsStale: true}, "🎰 Не засчитано — сообщение старше 6 часов."},
 		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино"},
 		{credited, "🎰 +60💵 в казино — ×2 за прогулку"},
 		{&plain.ActivityResponse{IsUserExist: true, IsStored: true, Rule: "walk", Credit: repository.CasinoActivityCredit{Amount: 30}}, "🎰 +30💵 в казино\nСейчас действует удвоение для прогулки"},

@@ -87,7 +87,7 @@ func DoubledByChance(rule string, way uint) bool {
 
 // ActivityMaxAge: only messages this fresh are credited, so nobody can
 // forward a backlog of old ones.
-const ActivityMaxAge = 60 * time.Minute
+const ActivityMaxAge = 6 * time.Hour
 
 // activityClockSkew tolerates a message dated slightly ahead of the bot's
 // clock.
