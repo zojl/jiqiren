@@ -17,9 +17,20 @@ import (
 // asked for its round — a few refreshes' worth.
 const WatchedFor = 20 * time.Second
 
+// HistorySize: how many ticks of each coin's price are kept for the live
+// chart — two minutes' worth.
+const HistorySize = 24
+
+// Tick is one coin's price at a tick, for the live chart.
+type Tick struct {
+	At time.Time
+	Price float64
+}
+
 var (
 	mutex sync.Mutex
 	rounds = map[string]repository.OptionRound{}
+	history = map[string][]Tick{}
 	watched = map[string]time.Time{}
 	volatility = map[string]float64{}
 )
@@ -47,11 +58,26 @@ func Watched(now time.Time) []string {
 	return symbols
 }
 
-// SetRound makes round symbol's current one.
+// SetRound makes round symbol's current one, and adds its start price to
+// the coin's history.
 func SetRound(round repository.OptionRound) {
+	price, _ := round.Fork.Start.Float64()
 	mutex.Lock()
 	rounds[round.Symbol] = round
+	ticks := append(history[round.Symbol], Tick{At: round.Start, Price: price})
+	if (len(ticks) > HistorySize) {
+		ticks = ticks[len(ticks)-HistorySize:]
+	}
+	history[round.Symbol] = ticks
 	mutex.Unlock()
+}
+
+// History is symbol's recent tick prices, oldest first.
+func History(symbol string) []Tick {
+	mutex.Lock()
+	defer mutex.Unlock()
+
+	return append([]Tick(nil), history[symbol]...)
 }
 
 // Current is symbol's round open for bets at now — none between a round

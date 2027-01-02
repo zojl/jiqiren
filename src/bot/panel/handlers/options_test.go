@@ -17,9 +17,9 @@ func TestOptionViews(t *testing.T) {
 		t.Fatalf("round = %+v", round)
 	}
 
-	bet := model.CasinoOptionBet{Id: 3, Symbol: "BTC", Side: casino.OptionDown, Stake: 50, StartPrice: "47283.79", Upper: "47286.76", Lower: "47280.82", FinishAt: start.Add(casino.OptionDuration), Status: model.OptionStatusOpen}
+	bet := model.CasinoOptionBet{Id: 3, Symbol: "BTC", Side: casino.OptionDown, Stake: 50, StartPrice: "47283.79", Upper: "47286.76", Lower: "47280.82", StartAt: start, FinishAt: start.Add(casino.OptionDuration), Status: model.OptionStatusOpen}
 	open := buildOptionBetView(bet)
-	if (open.Bet != "▼ BTC ниже $47\u00a0280.82" || open.Threshold != 47280.82 || open.Status != "идёт" || open.Net != "") {
+	if (open.Bet != "▼ BTC ниже $47\u00a0280.82" || open.Threshold != 47280.82 || open.UpperUSD != 47286.76 || open.LowerUSD != 47280.82 || open.Start != start.UnixMilli() || open.Status != "идёт" || open.Net != "") {
 		t.Fatalf("open = %+v", open)
 	}
 

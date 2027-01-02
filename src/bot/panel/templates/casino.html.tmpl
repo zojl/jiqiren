@@ -481,6 +481,10 @@ def ticket(s, c, i=0):  # i — билет в покупке
       </div>
       <div class="options-timer" aria-hidden="true"><div class="options-timer-bar" data-field="timerBar"></div></div>
     </div>
+    <div class="options-live" data-field="live" hidden>
+      <div class="options-live-head"><span class="options-live-price" data-field="livePrice"></span> <span data-field="liveNote"></span></div>
+      <svg class="options-live-svg" viewBox="0 0 760 170" aria-label="курс и ваша ставка"></svg>
+    </div>
     <p class="hint">Каждые 5 секунд от текущего курса Coinbase — новая вилка на 35 секунд вперёд. Угадали, куда выйдет курс за её края, — ×2; остался внутри — проиграли обе стороны. Ширина вилки подстраивается под волатильность: внутрь попадает примерно каждый двадцатый исход.</p>
 
     <div class="table-scroll">

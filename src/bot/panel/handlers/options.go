@@ -14,8 +14,14 @@ import (
 
 const optionHistorySize = 10
 
-// currentOptionRound: swappable in tests.
+// currentOptionRound, optionHistory: swappable in tests.
 var currentOptionRound = options.Current
+var optionHistory = options.History
+
+type optionTickView struct {
+	At int64 `json:"t"`
+	Price float64 `json:"price"`
+}
 
 type optionRoundView struct {
 	Symbol string `json:"symbol"`
@@ -53,6 +59,10 @@ type optionBetView struct {
 	// Bet: "▲ BTC выше $47 286.76"; Fork: both ends, for the history.
 	Bet string `json:"bet"`
 	Threshold float64 `json:"threshold"`
+	// Upper/LowerUSD: the fork's ends, to shade it on the live chart.
+	UpperUSD float64 `json:"upperUsd"`
+	LowerUSD float64 `json:"lowerUsd"`
+	Start int64 `json:"start"`
 	Stake string `json:"stake"`
 	StartPrice string `json:"startPrice"`
 	Finish int64 `json:"finish"`
@@ -78,9 +88,16 @@ func buildOptionBetView(bet model.CasinoOptionBet) optionBetView {
 		IsUp: bet.Side == casino.OptionUp,
 		Stake: groupThousands(uint64(bet.Stake)),
 		StartPrice: formatUSD(bet.StartPrice),
+		Start: bet.StartAt.UnixMilli(),
 		Finish: bet.FinishAt.UnixMilli(),
 		FinishLabel: bet.FinishAt.In(moscow).Format("15:04:05"),
 		Status: optionStatusLabels[bet.Status],
+	}
+	if upper, err := casino.ParseUSDPrice(bet.Upper); (err == nil) {
+		view.UpperUSD = ratFloat(upper)
+	}
+	if lower, err := casino.ParseUSDPrice(bet.Lower); (err == nil) {
+		view.LowerUSD = ratFloat(lower)
 	}
 
 	threshold := bet.Lower
@@ -109,6 +126,8 @@ type optionStateResponse struct {
 	Error string `json:"error,omitempty"`
 	Now int64 `json:"now"`
 	Round *optionRoundView `json:"round"`
+	// Ticks: the coin's price at the last ticks, for the live chart.
+	Ticks []optionTickView `json:"ticks"`
 	Open []optionBetView `json:"open"`
 	Settled []optionBetView `json:"settled"`
 	Balance string `json:"balance"`
@@ -116,7 +135,10 @@ type optionStateResponse struct {
 }
 
 func buildOptionState(userId uint, symbol string, now time.Time) (optionStateResponse, error) {
-	state := optionStateResponse{Now: now.UnixMilli(), Open: []optionBetView{}, Settled: []optionBetView{}}
+	state := optionStateResponse{Now: now.UnixMilli(), Ticks: []optionTickView{}, Open: []optionBetView{}, Settled: []optionBetView{}}
+	for _, tick := range optionHistory(symbol) {
+		state.Ticks = append(state.Ticks, optionTickView{At: tick.At.UnixMilli(), Price: tick.Price})
+	}
 	if round, ok := currentOptionRound(symbol, now); (ok) {
 		view := buildOptionRoundView(round)
 		state.Round = &view

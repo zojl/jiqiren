@@ -3509,6 +3509,137 @@ function casinoSha256Hex(text) {
   var field = function (name) { return root.querySelector('[data-field="' + name + '"]'); };
   var stakeInput = root.querySelector('input[name="optionStake"]');
   var betButtons = root.querySelectorAll("[data-option-side]");
+  var liveSvg = root.querySelector(".options-live-svg");
+  var themeStyle = getComputedStyle(document.documentElement);
+  var color = function (name, fallback) { return (themeStyle.getPropertyValue(name) || fallback).trim(); };
+  var LIVE_W = 760, LIVE_H = 170, LIVE_PAD = { top: 10, right: 10, bottom: 20, left: 88 };
+  var LIVE_SPAN_MS = 60000;
+  var GROW_MS = 900; // a new tick's segment draws in over this long
+  var grow = null; // { from: tick, started: ms } while the newest segment draws in
+
+  // usdText: cents for coins of $100 and more, 1/10 000 below — by the
+  // coin's price (reference), which a difference may be far from.
+  function usdText(price, reference) {
+    var decimals = (reference || price) >= 100 ? 2 : 4;
+    var parts = price.toFixed(decimals).split(".");
+    return "$" + casinoGroupThousands(parts[0]) + "." + parts[1];
+  }
+
+  // focusBet: the running bet on the shown coin that finishes first.
+  function focusBet() {
+    if (!state) {
+      return null;
+    }
+    for (var i = 0; i < state.open.length; i++) {
+      if (state.open[i].symbol === symbol) {
+        return state.open[i];
+      }
+    }
+    return null;
+  }
+
+  // standing: how the bet stands at price — "win", "inside" or "lose".
+  function standing(bet, price) {
+    if (bet.isUp ? price > bet.upperUsd : price < bet.lowerUsd) {
+      return "win";
+    }
+    if (price >= bet.lowerUsd && price <= bet.upperUsd) {
+      return "inside";
+    }
+    return "lose";
+  }
+
+  // renderLive draws the coin's recent ticks and, with a running bet, its
+  // fork, threshold and finish — the newest segment growing in.
+  function renderLive() {
+    var ticks = (state && state.ticks) || [];
+    var box = field("live");
+    if (ticks.length < 2) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    // Drawn at the width it's shown at, so text keeps its size on a phone.
+    LIVE_W = Math.round(liveSvg.getBoundingClientRect().width) || 760;
+    liveSvg.setAttribute("viewBox", "0 0 " + LIVE_W + " " + LIVE_H);
+    var bet = focusBet();
+    var t = now();
+    var to = Math.max(t, bet ? bet.finish : t) + 2000;
+    var from = to - LIVE_SPAN_MS - (bet ? 5000 : 0);
+
+    var points = ticks.filter(function (tick) { return tick.t >= from - 5000; });
+    if (points.length < 2) {
+      points = ticks.slice(-2);
+    }
+    // The newest segment grows from the previous tick towards the new one.
+    var shown = points.slice();
+    if (grow) {
+      var progress = Math.min(1, (Date.now() - grow.started) / GROW_MS);
+      var last = shown[shown.length - 1];
+      var eased = 1 - (1 - progress) * (1 - progress);
+      shown[shown.length - 1] = { t: grow.from.t + (last.t - grow.from.t) * eased, price: grow.from.price + (last.price - grow.from.price) * eased };
+      if (progress >= 1) {
+        grow = null;
+      }
+    }
+
+    var prices = points.map(function (point) { return point.price; });
+    if (bet) {
+      prices.push(bet.upperUsd, bet.lowerUsd);
+    }
+    var min = Math.min.apply(null, prices), max = Math.max.apply(null, prices);
+    var pad = (max - min) * 0.15 || max * 0.0005;
+    min -= pad;
+    max += pad;
+    var plotW = LIVE_W - LIVE_PAD.left - LIVE_PAD.right, plotH = LIVE_H - LIVE_PAD.top - LIVE_PAD.bottom;
+    var x = function (ms) { return LIVE_PAD.left + (ms - from) / (to - from) * plotW; };
+    var y = function (price) { return LIVE_PAD.top + (max - price) / (max - min) * plotH; };
+
+    var success = color("--success", "#39ff8f"), danger = color("--danger", "#ff5c5c"), warn = color("--warn", "#e8c547"), accent = color("--accent", "#39ff8f");
+    var parts = [];
+    for (var i = 0; i <= 2; i++) {
+      var value = min + (max - min) * i / 2;
+      parts.push('<line x1="' + LIVE_PAD.left + '" y1="' + y(value) + '" x2="' + (LIVE_W - LIVE_PAD.right) + '" y2="' + y(value) + '" stroke="currentColor" opacity="0.15" />');
+      parts.push('<text x="' + (LIVE_PAD.left - 6) + '" y="' + y(value) + '" text-anchor="end" dominant-baseline="middle" font-size="11" fill="currentColor" opacity="0.6">' + usdText(value) + "</text>");
+    }
+    var newest = shown[shown.length - 1];
+    var lineColor = accent;
+    if (bet) {
+      var bandX = x(Math.max(from, bet.start)), bandEnd = x(bet.finish);
+      parts.push('<rect x="' + bandX + '" y="' + y(bet.upperUsd) + '" width="' + Math.max(0, bandEnd - bandX) + '" height="' + Math.max(1, y(bet.lowerUsd) - y(bet.upperUsd)) + '" fill="' + warn + '" opacity="0.15" />');
+      var threshold = bet.isUp ? bet.upperUsd : bet.lowerUsd;
+      parts.push('<line x1="' + LIVE_PAD.left + '" y1="' + y(threshold) + '" x2="' + (LIVE_W - LIVE_PAD.right) + '" y2="' + y(threshold) + '" stroke="' + warn + '" stroke-dasharray="5,4" />');
+      parts.push('<line x1="' + bandEnd + '" y1="' + LIVE_PAD.top + '" x2="' + bandEnd + '" y2="' + (LIVE_H - LIVE_PAD.bottom) + '" stroke="currentColor" opacity="0.5" stroke-dasharray="2,3" />');
+      parts.push('<text x="' + bandEnd + '" y="' + (LIVE_H - 5) + '" text-anchor="end" font-size="11" fill="currentColor" opacity="0.7">финиш ' + bet.finishLabel + "</text>");
+      // Coloured by the latest tick, as the heading is — not by the
+      // point still growing towards it.
+      var where = standing(bet, points[points.length - 1].price);
+      lineColor = where === "win" ? success : (where === "inside" ? warn : danger);
+    }
+    parts.push('<polyline points="' + shown.map(function (point) { return x(point.t) + "," + y(point.price); }).join(" ") + '" fill="none" stroke="' + lineColor + '" stroke-width="2.5" stroke-linejoin="round" />');
+    parts.push('<circle cx="' + x(newest.t) + '" cy="' + y(newest.price) + '" r="4.5" fill="' + lineColor + '" />');
+    liveSvg.innerHTML = parts.join("");
+
+    renderLiveHead(bet, points[points.length - 1].price);
+  }
+
+  function renderLiveHead(bet, price) {
+    var priceField = field("livePrice"), note = field("liveNote");
+    priceField.textContent = symbol + " " + usdText(price);
+    if (!bet) {
+      priceField.className = "options-live-price";
+      note.textContent = "";
+      return;
+    }
+    var left = bet.finish - now();
+    var where = standing(bet, price);
+    var threshold = bet.isUp ? bet.upperUsd : bet.lowerUsd;
+    var gap = usdText(Math.abs(price - threshold), price);
+    var text = where === "win" ? "✅ " + (bet.isUp ? "выше" : "ниже") + " порога на " + gap
+      : (where === "inside" ? "⏸ внутри вилки, до порога " + gap : "❌ не в ту сторону, до порога " + gap);
+    priceField.className = "options-live-price " + (where === "win" ? "casino-credit" : (where === "inside" ? "options-inside" : "casino-debit"));
+    note.textContent = text + (left > 0 ? " · финиш через " + seconds(left) + " с" : " · считаем итог…");
+  }
 
   function now() {
     return Date.now() + offset;
@@ -3594,7 +3725,11 @@ function casinoSha256Hex(text) {
       }
     });
     var hadOpen = state && state.open.length > 0;
+    var previousTicks = state && state.ticks;
     seenSettled = ids;
+    if (previousTicks && previousTicks.length && json.ticks.length && json.ticks[json.ticks.length - 1].t > previousTicks[previousTicks.length - 1].t) {
+      grow = { from: previousTicks[previousTicks.length - 1], started: Date.now() };
+    }
     state = json;
     casinoShowBalance(page, json.balanceRaw, flash);
     document.dispatchEvent(new CustomEvent("casino-balance", { detail: json.balanceRaw }));
@@ -3603,6 +3738,7 @@ function casinoSha256Hex(text) {
     }
     renderOffer();
     renderBets();
+    renderLive();
   }
 
   // load asks for the state, then again right after the next tick — or
@@ -3650,6 +3786,7 @@ function casinoSha256Hex(text) {
           }
           state.open.push(json.bet);
           state.open.sort(function (a, b) { return a.finish - b.finish; });
+          renderLive();
           casinoShowBalance(page, json.balanceRaw);
           document.dispatchEvent(new CustomEvent("casino-balance", { detail: json.balanceRaw }));
           document.dispatchEvent(new CustomEvent("casino-crypto-trade", { detail: symbol }));
@@ -3685,7 +3822,17 @@ function casinoSha256Hex(text) {
     if (state && state.open.length) {
       renderBets();
     }
+    if (!grow) {
+      renderLive();
+    }
   }, 250);
+  // While the newest segment grows in, redraw at the frame rate.
+  (function frame() {
+    if (grow) {
+      renderLive();
+    }
+    (window.requestAnimationFrame || function (f) { setTimeout(f, 40); })(frame);
+  })();
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) {
       load();
