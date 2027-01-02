@@ -77,3 +77,15 @@ func PreBattleAnchor(date time.Time) time.Time {
 func PostBattleAnchor(date time.Time) time.Time {
 	return BattleAt(date).Add(postBattleOffset)
 }
+
+// SleepWarningWindow is how long before a battle falling asleep means
+// sleeping through it.
+const SleepWarningWindow = 12 * time.Hour
+
+// SleepsThroughNextBattle reports whether a character that falls asleep at
+// sleepAt will be asleep for the next battle after now — i.e. sleepAt is
+// within SleepWarningWindow before it (inclusive at both ends).
+func SleepsThroughNextBattle(sleepAt time.Time, now time.Time) bool {
+	nextBattle := Next(now)
+	return !sleepAt.Before(nextBattle.Add(-SleepWarningWindow)) && !sleepAt.After(nextBattle)
+}

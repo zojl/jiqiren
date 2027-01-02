@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"jiqiren/bot/database"
@@ -22,15 +23,12 @@ import (
 
 func FindLastProfileByVkIdForBattleDate(vkId uint, battleDate *time.Time) (*model.Profile, error) {
 	db := database.GetDb()
+	if (battleDate == nil) {
+		return nil, fmt.Errorf("No battle date to look a profile up for vk id: %d", vkId)
+	}
+
 	profile := model.Profile{}
-
-	battleHourDiff := 15 //battle is at 18:00 msk, means 15:00 utc
-	battleDuration := time.Duration(battleHourDiff) * time.Hour
-	battleMoment := battleDate.Add(+battleDuration)
-
-	previousBattleHourDiff := 9 //difference between previous battle and battle day midnight: 15+9 = 24
-	previousBattleDuration := time.Duration(previousBattleHourDiff) * time.Hour
-	previousBattleMoment := battleDate.Add(-previousBattleDuration)
+	previousBattleMoment, battleMoment := BattleProfileWindow(*battleDate)
 
 	err := db.Model(&profile).Joins("JOIN users ON users.id = profiles.user_id").
 		Where("users.vk_id = ? AND profiles.message_date < ? AND profiles.message_date > ? AND NOT profiles.hidden", vkId, battleMoment, previousBattleMoment).
@@ -42,6 +40,20 @@ func FindLastProfileByVkIdForBattleDate(vkId uint, battleDate *time.Time) (*mode
 	}
 
 	return &profile, nil
+}
+
+// BattleProfileWindow is the span a profile must have been sent in to
+// count as "the profile before" the battle on battleDate (a report's date,
+// UTC midnight): after the previous battle and before this one, both
+// exclusive.
+func BattleProfileWindow(battleDate time.Time) (after time.Time, before time.Time) {
+	battleHourDiff := 15 //battle is at 18:00 msk, means 15:00 utc
+	before = battleDate.Add(time.Duration(battleHourDiff) * time.Hour)
+
+	previousBattleHourDiff := 9 //difference between previous battle and battle day midnight: 15+9 = 24
+	after = battleDate.Add(-time.Duration(previousBattleHourDiff) * time.Hour)
+
+	return after, before
 }
 
 // FindLatestProfilesForTeam returns, for every user who has ever reported
@@ -187,7 +199,7 @@ var ErrLastVisibleProfile = errors.New("cannot hide the last visible profile")
 func SetProfileHidden(profile *model.Profile, hidden bool) error {
 	db := database.GetDb()
 	if (!hidden) {
-		return db.Model(profile).Update("hidden", false).Error
+		return RestoreProfile(profile, time.Now())
 	}
 
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -206,6 +218,25 @@ func SetProfileHidden(profile *model.Profile, hidden bool) error {
 
 		return tx.Model(profile).Update("hidden", true).Error
 	})
+}
+
+// RestoreProfile un-hides a profile. A restored pre-battle profile counts
+// just like a freshly forwarded one: if the last battle's report got only
+// half for lack of it, the rest is credited now. The restore is committed
+// first, so the top-up (under the user's lock) is guaranteed to see it.
+// A failed top-up doesn't undo the restore — it's logged, and the next
+// profile for that battle retries it.
+func RestoreProfile(profile *model.Profile, now time.Time) error {
+	db := database.GetDb()
+	if err := db.Model(profile).Update("hidden", false).Error; (err != nil) {
+		return err
+	}
+
+	if _, err := TopUpCasinoBattleReward(profile.UserId, now); (err != nil) {
+		log.Printf("casino top-up after restoring profile %d: %v", profile.Id, err)
+	}
+
+	return nil
 }
 
 // CanHideAnotherProfile: hiding is allowed only while more than one profile

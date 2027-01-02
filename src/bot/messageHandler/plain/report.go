@@ -3,11 +3,13 @@ package plain
 
 import (
 	"fmt"
+	"log"
 	"reflect"
 	"regexp"
 	"strconv"
 	"time"
 
+	"jiqiren/bot/battletime"
 	"jiqiren/bot/database"
 	"jiqiren/bot/database/model"
 	"jiqiren/bot/database/repository"
@@ -44,25 +46,29 @@ func HandleReport(messageText string, senderId int, messageTime time.Time) *Repo
 	}
 
 	date := parseDate(parsedReport.Date)
-
-	reportsCount := repository.CountReportsByUserAndDate(senderId, date)
-	if (reportsCount > 0) {
-		response.IsFirst = false
-		response.IsStored = false
-		return &response
-	}
-
-	response.IsFirst = true
-
 	target := getReportTarget(parsedReport)
 	if (len(parsedReport.BattleResult) > 0) {
 		response.IsParticipated = true
 	}
 
-	response.IsStored = storeReport(parsedReport, user, date, target, messageTime)
-	if (!response.IsStored) {
+	report := buildReport(parsedReport, user, date, target, messageTime)
+	stored, casinoCredit, storeErr := repository.StoreReport(report, time.Now())
+	if (storeErr != nil) {
+		log.Printf("store report from %d: %v", senderId, storeErr)
+		response.IsFirst = true
+		response.IsStored = false
 		return &response
 	}
+
+	// StoreReport refuses a second report for the same date (under the
+	// user's lock, so even two copies forwarded at once store once).
+	response.IsFirst = stored
+	response.IsStored = stored
+	if (!stored) {
+		return &response
+	}
+	response.CasinoCredit = casinoCredit
+	response.SleepAt = sleepThroughNextBattle(uint(senderId), time.Now())
 
 	lastProfile, profileErr := repository.FindLastProfileByVkIdForBattleDate(uint(senderId), date)
 	if (profileErr != nil) {
@@ -105,11 +111,13 @@ func parseReport(messageText string) *ReportParseResult {
 	return &parsedReport
 }
 
-func storeReport(parsedReport *ReportParseResult, user *model.User, date *time.Time, target *model.Fraction, messageTime time.Time) bool {
+func buildReport(parsedReport *ReportParseResult, user *model.User, date *time.Time, target *model.Fraction, messageTime time.Time) *model.Report {
 	var val uint64
 	report := model.Report{}
-	report.Target = target
-	report.User = user
+	report.UserId = user.Id
+	if (target != nil) {
+		report.TargetId = &target.Id
+	}
 	report.BattleDate = date
 	report.MessageDate = messageTime
 
@@ -140,10 +148,7 @@ func storeReport(parsedReport *ReportParseResult, user *model.User, date *time.T
 	report.AttackLostMoney = uint(val)
 	report.RewardVkc, _ = strconv.ParseFloat(parsedReport.RewardVkc, 64)
 
-	db := database.GetDb()
-	db.Create(&report)
-
-	return report.Id != 0
+	return &report
 }
 
 func parseDate(date string) *time.Time {
@@ -204,6 +209,25 @@ type ReportResponse struct {
 	IsUserExist bool
 	IsProfileFound bool
 	ContestResult *ContestReport
+	// CasinoCredit is what the report put on the casino balance; nil when
+	// nothing (not the last battle, or nothing earned).
+	CasinoCredit *repository.CasinoBattleCredit
+	// SleepAt, when set, is when the character falls asleep per the
+	// latest profile — and that's late enough to sleep through the next
+	// battle, unless they're sent to sleep after this one.
+	SleepAt *time.Time
+}
+
+// sleepThroughNextBattle looks at the player's latest profile: if its
+// sleep countdown runs out within the window before the next battle,
+// returns that moment (nil otherwise, or without a profile).
+func sleepThroughNextBattle(vkId uint, now time.Time) *time.Time {
+	profile, err := repository.FindLastProfileByVkId(vkId)
+	if (err != nil || profile.SleepAt == nil || !battletime.SleepsThroughNextBattle(*profile.SleepAt, now)) {
+		return nil
+	}
+
+	return profile.SleepAt
 }
 
 func applyContest(parsedReport *ReportParseResult, lastProfile *model.Profile, senderId int, date *time.Time) *ContestReport {

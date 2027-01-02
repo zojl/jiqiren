@@ -46,12 +46,12 @@ func buttons(t *testing.T, draft *model.InventoryDraft) [][]keyboardButton {
 
 func TestKeyboardStates(t *testing.T) {
 	idle := buttons(t, nil)
-	if (len(idle) != 2 || idle[0][0].Cmd != "profile" || idle[0][1].Cmd != "login" || idle[1][0].Cmd != cmdInventoryStart || idle[1][0].Label != inventoryStartButtonLabel) {
+	if (len(idle) != 2 || len(idle[0]) != 3 || idle[0][0].Cmd != "profile" || idle[0][1].Cmd != "login" || idle[0][2].Cmd != "casino" || idle[0][2].Label != casinoButtonLabel || idle[1][0].Cmd != cmdInventoryStart || idle[1][0].Label != inventoryStartButtonLabel) {
 		t.Fatalf("no analysis: %+v", idle)
 	}
 
 	collecting := buttons(t, &model.InventoryDraft{})
-	if (len(collecting) != 2 || collecting[0][0].Cmd != "profile" || collecting[1][0].Cmd != cmdInventoryFinish) {
+	if (len(collecting) != 2 || len(collecting[0]) != 3 || collecting[0][2].Cmd != "casino" || collecting[1][0].Cmd != cmdInventoryFinish) {
 		t.Fatalf("collecting: %+v", collecting)
 	}
 
@@ -64,7 +64,7 @@ func TestKeyboardStates(t *testing.T) {
 	for _, rows := range [][][]keyboardButton{idle, collecting, confirming} {
 		for _, row := range rows {
 			for _, button := range row {
-				if (button.Cmd != "profile" && button.Cmd != "login" && !isInventoryCommand(button.Cmd)) {
+				if (button.Cmd != "profile" && button.Cmd != "login" && button.Cmd != "casino" && !isInventoryCommand(button.Cmd)) {
 					t.Errorf("button %q sends a command nothing handles: %q", button.Label, button.Cmd)
 				}
 			}

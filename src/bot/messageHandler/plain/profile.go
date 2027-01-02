@@ -100,7 +100,19 @@ func storeParsedProfile(parsedProfile *ProfileParseResult, senderId int, message
 		}
 	}
 
-	return validateInsertedProfile(isProfileInserted, parsedProfile, profile, team, effectiveSquad, fraction)
+	response := validateInsertedProfile(isProfileInserted, parsedProfile, profile, team, effectiveSquad, fraction)
+	if (isProfileInserted) {
+		// A pre-battle profile forwarded after the report: pay the half
+		// the report held back.
+		topUp, err := repository.TopUpCasinoBattleReward(user.Id, time.Now())
+		if (err != nil) {
+			log.Printf("casino top-up for user %d: %v", user.Id, err)
+		} else if (topUp > 0) {
+			response.Messages = append(response.Messages, fmt.Sprintf("🎰 +%d💵 в казино за битву", topUp))
+		}
+	}
+
+	return response
 }
 
 func getFraction(parsedProfile *ProfileParseResult) *model.Fraction {

@@ -31,7 +31,7 @@ func NewRouter() chi.Router {
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
 
-	r.Handle("/static/*", http.StripPrefix("/static", http.FileServerFS(static.Files)))
+	r.Handle("/static/*", http.StripPrefix("/static", cacheStatic(http.FileServerFS(static.Files))))
 
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
@@ -84,6 +84,26 @@ func NewRouter() chi.Router {
 		r.Post("/profile/history/{id}/restore", handlers.RestoreProfile)
 		r.Get("/profile/inventory", handlers.ProfileInventory)
 
+		r.Get("/casino", handlers.CasinoProfile)
+		r.Get("/casino/roulette", handlers.RoulettePage)
+		r.Post("/casino/roulette/spin", handlers.RouletteSpin)
+		r.Get("/casino/slots", handlers.SlotsPage)
+		r.Post("/casino/slots/spin", handlers.SlotsSpin)
+		r.Get("/casino/lottery", handlers.LotteryPage)
+		r.Post("/casino/lottery/buy", handlers.LotteryBuy)
+		r.Get("/casino/bingo", handlers.BingoPage)
+		r.Post("/casino/bingo/play", handlers.BingoPlay)
+		r.Get("/casino/crypto", handlers.CryptoPage)
+		r.Get("/casino/crypto/prices", handlers.CryptoPrices)
+		r.Get("/casino/crypto/chart", handlers.CryptoChart)
+		r.Get("/casino/crypto/leverage", handlers.LeverageList)
+		r.Post("/casino/crypto/leverage/open", handlers.LeverageOpen)
+		r.Post("/casino/crypto/leverage/close", handlers.LeverageClose)
+		r.Post("/casino/crypto/trade", handlers.CryptoTrade)
+		r.Get("/casino/crypto/options", handlers.OptionState)
+		r.Post("/casino/crypto/options/bet", handlers.OptionBet)
+		r.Get("/casino/top", handlers.CasinoTop)
+
 		r.Get("/fraction", handlers.FractionPage)
 		r.Get("/fraction/token", handlers.FractionTokenForm)
 		r.Post("/fraction/token", handlers.SetFractionToken)
@@ -91,6 +111,7 @@ func NewRouter() chi.Router {
 		r.Post("/fraction/message", handlers.SetFractionMessage)
 		r.Get("/fraction/settings", handlers.FractionSettingsForm)
 		r.Post("/fraction/settings", handlers.SetFractionReadinessSettings)
+		r.Post("/fraction/casino-activity", handlers.SetFractionCasinoActivity)
 		r.Get("/fraction/battles", handlers.FractionBattles)
 		r.Get("/fraction/battles/{date}", handlers.FractionBattleDay)
 		r.Get("/fraction/budget", handlers.BudgetPage)
@@ -118,4 +139,18 @@ func NewRouter() chi.Router {
 	})
 
 	return r
+}
+
+// cacheStatic lets a browser (or a proxy) keep a static file for good when
+// it's asked for by the current version (?v=static.Version — a new deploy
+// changes the URL), and makes it check back every time otherwise.
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.URL.Query().Get("v") == static.Version) {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		next.ServeHTTP(w, r)
+	})
 }

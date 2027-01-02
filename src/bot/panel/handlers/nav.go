@@ -22,7 +22,7 @@ func buildNav(r *http.Request) []templates.NavItem {
 	permissions := auth.PermissionsFromRequest(r)
 	path := r.URL.Path
 
-	items := make([]templates.NavItem, 0, 8)
+	items := make([]templates.NavItem, 0, 9)
 
 	if (permissions.CanViewDashboard()) {
 		items = append(items, templates.NavItem{Label: "Отряды", Href: "/panel/", Active: path == "/"})
@@ -53,6 +53,10 @@ func buildNav(r *http.Request) []templates.NavItem {
 
 	if (permissions.CanViewOwnProfile()) {
 		items = append(items, templates.NavItem{Label: "Мой профиль", Href: "/panel/profile", Active: strings.HasPrefix(path, "/profile")})
+	}
+
+	if (permissions.CanUseCasino()) {
+		items = append(items, templates.NavItem{Label: "Казино", Href: "/panel/casino", Active: strings.HasPrefix(path, "/casino")})
 	}
 
 	items = append(items, templates.NavItem{Label: "Настройки", Href: "/panel/settings", Active: strings.HasPrefix(path, "/settings")})

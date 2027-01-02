@@ -220,7 +220,6 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 	now := time.Now()
 	nextBattle := battletime.Next(now)
 	lastBattle := nextBattle.Add(-24 * time.Hour)
-	sleepWarningStart := nextBattle.Add(-12 * time.Hour)
 
 	lastBattleMsk := lastBattle.In(moscow)
 	lastBattleDate := time.Date(lastBattleMsk.Year(), lastBattleMsk.Month(), lastBattleMsk.Day(), 0, 0, 0, 0, time.UTC)
@@ -328,7 +327,7 @@ func buildSquadMembers(squad *model.Team, allFractions []model.Fraction, thresho
 
 		if (profile.SleepAt != nil) {
 			member.SleepAt = formatMskMoment(*profile.SleepAt, now)
-			member.SleepWarning = !profile.SleepAt.Before(sleepWarningStart) && !profile.SleepAt.After(nextBattle)
+			member.SleepWarning = battletime.SleepsThroughNextBattle(*profile.SleepAt, now)
 		}
 
 		if report, hasReport := reportByUserId[profile.UserId]; (hasReport) {

@@ -12,6 +12,7 @@ const (
 	AuditActionSetFractionToken    AuditAction = "set_fraction_token"
 	AuditActionSetFractionMessage  AuditAction = "set_fraction_message"
 	AuditActionSetFractionSettings AuditAction = "set_fraction_settings"
+	AuditActionSetCasinoActivity   AuditAction = "set_casino_activity"
 	AuditActionRenameSquad         AuditAction = "rename_squad"
 	AuditActionCreateSquad         AuditAction = "create_squad"
 	AuditActionDeleteSquad         AuditAction = "delete_squad"

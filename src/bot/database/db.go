@@ -21,6 +21,12 @@ func Init() {
 		os.Getenv("POSTGRES_DB"),
 	)
 
+	InitWithDsn(dsn)
+}
+
+// InitWithDsn connects and migrates — Init with an explicit DSN, for the
+// database tests in tests/.
+func InitWithDsn(dsn string) {
 	var err error
 	db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if (err != nil) {

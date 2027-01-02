@@ -22,6 +22,7 @@ var auditActionLabels = map[model.AuditAction]string{
 	model.AuditActionSetFractionToken:  "токен команды",
 	model.AuditActionSetFractionMessage: "сообщение команды",
 	model.AuditActionSetFractionSettings: "настройки профиля",
+	model.AuditActionSetCasinoActivity:   "×2 в казино",
 	model.AuditActionRenameSquad:       "обновление отряда",
 	model.AuditActionCreateSquad:       "добавление отряда",
 	model.AuditActionDeleteSquad:       "удаление отряда",

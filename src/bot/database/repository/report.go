@@ -18,17 +18,16 @@ func FindReportsByUserIdsAndDate(userIds []uint, date *time.Time) ([]model.Repor
 	return reports, nil
 }
 
-func CountReportsByUserAndDate(vkId int, date *time.Time) int64 {
-	db := database.GetDb()
-	var count int64
-	err := db.Model(&model.Report{}).Joins("JOIN users ON users.id = reports.user_id").
-		Where("users.vk_id = ? AND reports.battle_date = ?", vkId, date).Count(&count).Error
-
-	if (err != nil) {
-		return 0
+func FindReportsByIds(ids []uint) ([]model.Report, error) {
+	reports := []model.Report{}
+	if (len(ids) == 0) {
+		return reports, nil
 	}
 
-	return count
+	db := database.GetDb()
+	err := db.Where("id IN ?", ids).Find(&reports).Error
+
+	return reports, err
 }
 
 // FindLatestReportDates returns each user's most recent report moment

@@ -5,6 +5,8 @@ import (
 	"embed"
 	"html/template"
 	"net/http"
+
+	"jiqiren/bot/panel/static"
 )
 
 //go:embed *.html.tmpl
@@ -61,7 +63,8 @@ func Render(w http.ResponseWriter, r *http.Request, name string, data interface{
 		Body  template.HTML
 		Nav   []NavItem
 		Theme Theme
-	}{Body: template.HTML(body.String()), Nav: nav, Theme: theme}
+		AssetVersion string
+	}{Body: template.HTML(body.String()), Nav: nav, Theme: theme, AssetVersion: static.Version}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := parsed.ExecuteTemplate(w, "layout", layoutData); err != nil {

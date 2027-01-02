@@ -26,4 +26,10 @@ type Fraction struct {
 	GearWarnThreshold       *uint `gorm:"null"`
 	GearSevereThreshold     *uint `gorm:"null"`
 	GearVerySevereThreshold *uint `gorm:"null"`
+
+	// CasinoDoubledActivity is the fraction's doubling rule for casino
+	// money from activities: "work" / "walk" (see casino.Activity), "way"
+	// or "random" (casino.DoubleByWay / DoubleRandom); "" — none. By path
+	// unless the fraction picks otherwise.
+	CasinoDoubledActivity string `gorm:"size:16;not null;default:'way'"`
 }
