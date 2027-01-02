@@ -31,7 +31,7 @@ func NewRouter() chi.Router {
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
 
-	r.Handle("/static/*", http.StripPrefix("/static", http.FileServerFS(static.Files)))
+	r.Handle("/static/*", http.StripPrefix("/static", cacheStatic(http.FileServerFS(static.Files))))
 
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAuth)
@@ -137,4 +137,18 @@ func NewRouter() chi.Router {
 	})
 
 	return r
+}
+
+// cacheStatic lets a browser (or a proxy) keep a static file for good when
+// it's asked for by the current version (?v=static.Version — a new deploy
+// changes the URL), and makes it check back every time otherwise.
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.URL.Query().Get("v") == static.Version) {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		next.ServeHTTP(w, r)
+	})
 }

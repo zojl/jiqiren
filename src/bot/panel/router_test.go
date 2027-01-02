@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"jiqiren/bot/panel/auth"
+	"jiqiren/bot/panel/static"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -80,6 +81,22 @@ func TestSecurityHeaders(t *testing.T) {
 		headers := recorder.Header()
 		if (headers.Get("X-Frame-Options") != "DENY" || headers.Get("X-Content-Type-Options") != "nosniff" || headers.Get("Referrer-Policy") != "same-origin") {
 			t.Errorf("%s: headers %v", path, headers)
+		}
+	}
+}
+
+func TestStaticCaching(t *testing.T) {
+	router := NewRouter()
+	cases := map[string]string{
+		"/static/panel.js?v=" + static.Version: "public, max-age=31536000, immutable",
+		"/static/panel.js?v=old": "no-cache",
+		"/static/style.css": "no-cache",
+	}
+	for path, want := range cases {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest("GET", path, nil))
+		if (recorder.Code != 200 || recorder.Header().Get("Cache-Control") != want) {
+			t.Errorf("%s: %d, Cache-Control %q; want %q", path, recorder.Code, recorder.Header().Get("Cache-Control"), want)
 		}
 	}
 }
