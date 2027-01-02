@@ -468,7 +468,7 @@ def ticket(s, c, i=0):  # i — билет в покупке
   </section>
 
   <section class="options" data-options data-state-url="/panel/casino/crypto/options" data-bet-url="/panel/casino/crypto/options/bet">
-    <h2>опционы на 35 секунд</h2>
+    <h2>опционы на 30 секунд</h2>
     <div class="roulette-actions">
       <span class="lottery-counts" role="group" aria-label="монета">{{range $i, $c := .Coins}}<button type="button" class="btn lottery-count{{if eq $i 0}} selected{{end}}" data-option-symbol="{{$c.Symbol}}">{{$c.Symbol}}</button>{{end}}</span>
       <label class="hint">ставка <input type="number" name="optionStake" min="1" step="1" value="10" inputmode="numeric"></label>
@@ -485,7 +485,7 @@ def ticket(s, c, i=0):  # i — билет в покупке
       <div class="options-live-head"><span class="options-live-price" data-field="livePrice"></span> <span data-field="liveNote"></span></div>
       <svg class="options-live-svg" viewBox="0 0 760 170" aria-label="курс и ваша ставка"></svg>
     </div>
-    <p class="hint">Каждые 5 секунд от текущего курса Coinbase — новая вилка на 35 секунд вперёд. Угадали, куда выйдет курс за её края, — ×2; остался внутри — проиграли обе стороны. Ширина вилки подстраивается под волатильность: внутрь попадает примерно каждый двадцатый исход.</p>
+    <p class="hint">Каждые 5 секунд от текущего курса Coinbase — новая вилка: 5 секунд на ставку, финиш через 30 секунд после этого. Угадали, куда выйдет курс за её края, — ×2; остался внутри — проиграли обе стороны. Ширина вилки подстраивается под волатильность: внутрь попадает примерно каждый двадцатый исход.</p>
 
     <div class="table-scroll">
     <table class="list roulette-history">
